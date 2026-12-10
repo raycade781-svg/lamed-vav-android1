@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher foreground: navigation arrow with radio waves (108dp adaptive-icon canvas, safe zone is the middle 66dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#3FB6FF" android:strokeColor="#FFFFFF" android:strokeWidth="2.5"
+        android:strokeLineJoin="round"
+        android:pathData="M54,30 L68,74 L54,65 L40,74 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#E6EDF3" android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M33,40 A26,26 0 0,0 33,68 M75,40 A26,26 0 0,1 75,68" />
+    <path android:fillColor="#00000000" android:strokeColor="#8B98A5" android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M26,34 A34,34 0 0,0 26,74 M82,34 A34,34 0 0,1 82,74" />
+</vector>

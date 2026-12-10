@@ -1,0 +1,62 @@
+# Builds the Lamed Vav APK on every push and publishes it as a release.
+# On a phone: open this repository → Releases → newest → LamedVav.apk.
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Publish APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk LamedVav.apk
+          gh release create "build-${{ github.run_number }}" LamedVav.apk \
+            --title "Lamed Vav APK (build ${{ github.run_number }})" \
+            --notes "Debug-signed APK. Download LamedVav.apk on your Android phone and open it to install." \
+            --latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LamedVav-apk
+          path: LamedVav.apk
+
+      - name: Save the build log if it failed
+        if: failure()
+        shell: bash
+        run: |
+          tail -c 60000 build.log > /tmp/failure.log 2>/dev/null || echo "Failed before the build step ran" > /tmp/failure.log
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan build-log
+          git rm -rf --cached . > /dev/null
+          cp /tmp/failure.log failure.log
+          git add failure.log
+          git commit -m "Build ${{ github.run_number }} failed"
+          git push -f origin build-log

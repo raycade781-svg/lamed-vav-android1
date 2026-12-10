@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lamed Vav unit serves plain http on the wired car network (192.168.50.x).
+     Cleartext is allowed so the app can reach it at whatever address is set in the app. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

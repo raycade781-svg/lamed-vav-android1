@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#0F1318;color:#e8edf2;font:16px system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.c{max-width:360px;padding:24px}
+h1{font-size:22px;margin:0 0 8px}
+p{color:#9aa7b4;line-height:1.45;margin:0 0 14px}
+ol{color:#9aa7b4;padding-left:20px;line-height:1.5;margin:0 0 18px}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #2a333d;background:#161c23;color:#fff;font-size:16px;margin-bottom:12px}
+button{width:100%;padding:14px;border:0;border-radius:12px;font:600 16px system-ui;margin-bottom:10px}
+.go{background:#2f80ed;color:#fff}.alt{background:#222a33;color:#e8edf2}
+</style></head><body><div class="c">
+<h1>Can't reach the Lamed Vav unit</h1>
+<p>The phone needs to be on the car's wired network.</p>
+<ol>
+<li>Plug the USB-C Ethernet adapter into the phone.</li>
+<li>Run its cable to the cabin switch.</li>
+<li>Check the unit has power. It takes about a minute to start.</li>
+</ol>
+<input id="u" inputmode="url" autocapitalize="off" autocorrect="off">
+<button class="go" onclick="LamedVav.setUrl(document.getElementById('u').value)">Connect</button>
+<button class="alt" onclick="LamedVav.retry()">Retry</button>
+</div>
+<script>
+document.getElementById('u').value = window.LamedVav ? LamedVav.getUrl() : 'http://192.168.50.1:8090/';
+setInterval(() => { if (navigator.onLine !== false) fetch(LamedVav.getUrl() + 'api/state?since=999999', {cache:'no-store'}).then(r => { if (r.ok) LamedVav.retry(); }).catch(()=>{}); }, 5000);
+</script>
+</body></html>
