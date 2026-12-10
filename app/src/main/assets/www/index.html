@@ -374,12 +374,13 @@ const DEF = {units:'imperial', relative:true, offset:0, minConf:5, windowMin:15,
   buffer:800, showLines:false, showTx:false, lineLen:6000, voice:true, dark:true, dwell:5, hang:10, offRoute:60,
   osrm:'https://router.project-osrm.org', avoid:true,
   showCams:true, avoidCams:true, camMin:4, camAlertFt:1000, camVoice:'callouts', flockAlerts:true, betty:true, discovery:false, callAll:false, radarVoice:true,
+  chimes:{cam:'bell', flocked:'klaxon', device:'sonar', radar:'radarBeep', ka:'siren', laser:'laserAlarm', start:'none'}, chimeVol:0.8,
   mapStyle:'', relief:false, view:'follow', icon:'arrow', iconColor:'#3fb6ff', iconSize:40, hide:{}, layout:{},
   scanMode:'channels', rangeFrom:462.5500, rangeTo:462.7250, rangeStep:12.5, fastDwell:1.5, overpass:'https://overpass-api.de/api/interpreter'};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('rfnav.settings.v1')||'{}')); } catch(e){}
 if (!S.mapStyle) S.mapStyle = S.dark ? 'dark' : 'street';
-S.hide = S.hide || {}; S.layout = S.layout || {}; if (S.view === 'overview') S.view = 'follow';
+S.hide = S.hide || {}; S.layout = S.layout || {}; S.chimes = Object.assign({}, DEF.chimes, S.chimes || {}); if (S.view === 'overview') S.view = 'follow';
 const saveS = () => { try { localStorage.setItem('rfnav.settings.v1', JSON.stringify(S)); } catch(e){} };
 let zonesManual = [], custom = [], scanSel = ['FRS/GMRS'];
 try { zonesManual = JSON.parse(localStorage.getItem('rfnav.zones')||'[]'); custom = JSON.parse(localStorage.getItem('rfnav.custom')||'[]'); scanSel = JSON.parse(localStorage.getItem('rfnav.scan')||'["FRS/GMRS"]'); } catch(e){}
@@ -745,7 +746,7 @@ function camVoiceTick(){
       if (flockLog.length > 500) flockLog.shift();
       saveL('rfnav.flocklog', flockLog);
       const today = flockLog.filter(x => new Date(x.t*1000).toDateString() === new Date().toDateString()).length;
-      callout(mk === 'Flock' ? 'Flocked.' : `Spotted. ${mk}.`, true);
+      callout(mk === 'Flock' ? 'Flocked.' : `Spotted. ${mk}.`, true, 'flocked');
       camBanner = {cls:'bad', t:now, txt:`${mk === 'Flock' ? 'Flocked' : 'Spotted by ' + mk} · ${today} today`};
     }
   }
@@ -773,10 +774,10 @@ function camVoiceTick(){
     const close = Number(S.camAlertFt) >= 300 && ft < Number(S.camAlertFt) * 0.35;
     if (st.stage < 1){
       st.stage = 1;
-      if (!behind) callout(`${mk}, ${CLOCK[clk]} o'clock, ${spokenFt(ft)}.`);
+      if (!behind) callout(`${mk}, ${CLOCK[clk]} o'clock, ${spokenFt(ft)}.`, false, 'cam');
     } else if (st.stage < 2 && close && !behind){
       st.stage = 2;
-      callout(`${mk}, ${CLOCK[clk]}, close.`);
+      callout(`${mk}, ${CLOCK[clk]}, close.`, false, 'cam');
     }
   } else if (S.camVoice === 'avoid'){
     if (st.stage >= 1 || behind) return;
@@ -795,7 +796,7 @@ function camVoiceTick(){
     if (Math.abs(r) <= 20) cmd = 'Dead ahead. Turn off this road.';
     else if (r < 0) cmd = 'Left side. Bear right.';
     else cmd = 'Right side. Bear left.';
-    callout(`${mk}, ${spokenFt(ft)}. ${cmd}`);
+    callout(`${mk}, ${spokenFt(ft)}. ${cmd}`, false, 'cam');
   }
 }
 
@@ -816,14 +817,14 @@ function startDrive(){
   drives.push(drive); saveDrives();
   camState.clear();             // every camera counts fresh on a new drive
   $('driveBtn').classList.add('on'); $('driveTag').textContent = 'DRIVE';
-  renderStrip(); callout('Drive started.', true);
+  renderStrip(); callout('Drive started.', true, 'start');
   dsView = 'now'; openSheet('driveSheet'); renderDrive();
 }
 function stopDrive(){
   if (!drive) return;
   drive.end = Math.round(Date.now()/1000); saveDrives();
   const n = drive.events.filter(e => (e.kind !== 'detected' && e.kind !== 'radar')).length, f = drive.events.filter(e => e.flocked).length;
-  callout(`Drive ended. ${n} passed. ${f} flocked.`, true);
+  callout(`Drive ended. ${n} passed. ${f} flocked.`, true, 'start');
   dsOpenDrive = drive; drive = null;
   $('driveBtn').classList.remove('on'); $('driveTag').textContent = '';
   renderStrip(); dsView = 'one'; openSheet('driveSheet'); renderDrive();
@@ -933,7 +934,7 @@ function handleDetections(j){
     const mk = shortMake(f.type + ' ' + f.name);
     if (nowS() - x.t < 10){
       if (isNew || (drive && !drive.events.some(e => e.kind === 'detected' && e.id === key))){
-        if (S.discovery || S.camVoice !== 'off') callout(`${mk}. Signal detected.`);
+        if (S.discovery || S.camVoice !== 'off') callout(`${mk}. Signal detected.`, false, 'device');
         if (drive){ drive.events.push({t:Math.round(x.t), id:key, make:mk, lat:+f.lat.toFixed(5), lon:+f.lon.toFixed(5), kind:'detected', rssi:Math.round(x.rssi)}); saveDrives(); renderStrip(); }
         camBanner = {cls:'warn', t:Date.now(), txt:`${mk} detected by radio · ${Math.round(x.rssi)} dBm`};
       }
@@ -1024,12 +1025,12 @@ function handleRadar(r){
   radarBanner = {cls:'bad', t:Date.now(), txt:`RADAR · ${top.band}${ghz ? ' ' + ghz : ''} · ${top.dir || '?'} · ${sw}` + (live.length > 1 ? ` · ${live.length} contacts` : '')};
   const key = top.band + '|' + top.dir;
   if (top.band === 'Laser'){
-    if (Date.now() - lastLaser > 10000){ lastLaser = Date.now(); if (S.radarVoice) callout('Laser. Laser.', true); logRadar(top, sw); }
+    if (Date.now() - lastLaser > 10000){ lastLaser = Date.now(); if (S.radarVoice) callout('Laser. Laser.', true, 'laser'); logRadar(top, sw); }
     radarHadAlert = true; radarLast = {key, sw}; return;
   }
   if (!radarLast || radarLast.key !== key){
     const extra = live.length > 1 ? ` ${['','','Two','Three','Four','Five'][Math.min(live.length, 5)]} contacts.` : '';
-    if (S.radarVoice) callout(`${top.band}, ${top.dir || 'unknown'}, ${sw}.${extra}`, !radarLast);
+    if (S.radarVoice) callout(`${top.band}, ${top.dir || 'unknown'}, ${sw}.${extra}`, !radarLast, radarLast ? null : (/ka/i.test(top.band) ? 'ka' : 'radar'));
     if (!radarLast || radarLast.key.split('|')[0] !== top.band) logRadar(top, sw);
   } else if (radarLast.sw !== 'strong' && sw === 'strong'){
     if (S.radarVoice) callout(`${top.band}, strong.`);
@@ -1394,8 +1395,75 @@ function speak(text, opts){
   } catch(e){}
 }
 function say(text){ if (S.voice) speak(text, {interrupt:true}); }
-// cockpit callouts queue behind navigation, never cut it off; warnings ("Flocked") jump the queue
-function callout(text, urgent){ speak(text, {betty:true, interrupt:!!urgent}); }
+/* ------------------------------------------------------------ warning sounds
+   Original synthesized chimes (no sounds copied from other apps). Each is a list of tone segments:
+   [start Hz, end Hz, length ms, wave, volume 0-1, silence after ms, decay 0/1]. The Android app
+   renders the same recipe natively so it plays in order with the voice. */
+const rep_ = (n, segs) => Array.from({length:n}, () => segs).flat();
+const CHIMES = {
+  none:       {name:'None', segs:[]},
+  cockpit:    {name:'Cockpit two-tone', segs:[[1180,1180,150,'square',.55,40,0],[860,860,150,'square',.55,0,0]]},
+  bell:       {name:'Soft bell', segs:[[880,880,650,'bell',.7,0,1]]},
+  triple:     {name:'Triple beep', segs:rep_(3, [[1000,1000,80,'sine',.85,60,0]])},
+  radarBeep:  {name:'Detector beeps', segs:rep_(3, [[1350,1350,55,'square',.5,45,0]])},
+  chirp:      {name:'Double chirp', segs:rep_(2, [[900,1800,90,'sine',.85,50,0]])},
+  sweep:      {name:'Rising sweep', segs:[[600,1500,320,'triangle',.75,0,0]]},
+  siren:      {name:'Fast siren', segs:rep_(4, [[1250,1250,90,'square',.45,0,0],[900,900,90,'square',.45,0,0]])},
+  klaxon:     {name:'Klaxon', segs:rep_(2, [[440,400,260,'sawtooth',.5,90,0]])},
+  sonar:      {name:'Sonar ping', segs:[[1500,1500,420,'sine',.8,60,1],[1500,1500,300,'sine',.25,0,1]]},
+  laserAlarm: {name:'Laser alarm', segs:rep_(8, [[2100,2100,40,'square',.42,30,0]])},
+  geiger:     {name:'Geiger ticks', segs:[140,110,85,65,50,40,32,26,22,20].map(g => [0,0,6,'noise',.9,g,1])},
+  descend:    {name:'Falling tones', segs:[[1320,1320,110,'sine',.8,20,0],[990,990,110,'sine',.8,20,0],[740,740,180,'sine',.8,0,0]]},
+  pulse:      {name:'Pulse alert', segs:rep_(3, [[700,700,140,'triangle',.8,110,0]])},
+};
+const CHIME_FOR = [['cam','Camera ahead'],['flocked','Flocked / spotted'],['device','Device detected by radio'],
+                   ['radar','Radar: X / K band'],['ka','Radar: Ka band'],['laser','Laser'],['start','Drive start / end']];
+const chimeMs = id => (CHIMES[id] || CHIMES.none).segs.reduce((t, s) => t + s[2] + s[5], 0);
+let actx = null;
+function playChimeWeb(id){
+  const segs = (CHIMES[id] || CHIMES.none).segs; if (!segs.length) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
+    let t = actx.currentTime + 0.03; const vol = Math.max(0, Math.min(1, +S.chimeVol || 0.8));
+    for (const [f0, f1, ms, wave, v, gap, decay] of segs){
+      const d = ms / 1000, g = actx.createGain(); g.connect(actx.destination);
+      const peak = v * vol * 0.6;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.004);
+      if (decay) g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+      else { g.gain.setValueAtTime(peak, t + Math.max(0.005, d - 0.012)); g.gain.linearRampToValueAtTime(0.0001, t + d); }
+      const srcs = [];
+      if (wave === 'noise'){
+        const b = actx.createBuffer(1, Math.max(1, Math.round(actx.sampleRate * d)), actx.sampleRate), ch = b.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        const n = actx.createBufferSource(); n.buffer = b; srcs.push(n);
+      } else {
+        const parts = wave === 'bell' ? [[1, 1], [2.76, .5], [5.4, .25]] : [[1, 1]];
+        for (const [mul, amp] of parts){
+          const o = actx.createOscillator(); o.type = wave === 'bell' ? 'sine' : wave;
+          o.frequency.setValueAtTime(f0 * mul, t); if (f1 !== f0) o.frequency.linearRampToValueAtTime(f1 * mul, t + d);
+          if (amp !== 1){ const pg = actx.createGain(); pg.gain.value = amp; o.connect(pg); pg.connect(g); o.start(t); o.stop(t + d + 0.02); continue; }
+          srcs.push(o);
+        }
+      }
+      for (const n of srcs){ n.connect(g); n.start(t); n.stop(t + d + 0.02); }
+      t += d + gap / 1000;
+    }
+  } catch(e){}
+}
+function playChime(id, urgent){
+  const segs = (CHIMES[id] || CHIMES.none).segs; if (!segs.length) return 0;
+  if (window.LamedVav && LamedVav.chime) { LamedVav.chime(JSON.stringify(segs), !!urgent, Math.max(0, Math.min(1, +S.chimeVol || 0.8))); }
+  else { if (urgent) try { speechSynthesis.cancel(); } catch(e){} playChimeWeb(id); }
+  return chimeMs(id);
+}
+// cockpit callouts queue behind navigation, never cut it off; warnings ("Flocked") jump the queue.
+// kind picks the warning sound (Settings → Warning sounds), played just before the words.
+function callout(text, urgent, kind){
+  const ms = kind ? playChime((S.chimes || {})[kind] || 'none', urgent) : 0;
+  if (!ms) { speak(text, {betty:true, interrupt:!!urgent}); return; }
+  if (window.LamedVav && LamedVav.chime) speak(text, {betty:true});              // the app queues it after the chime
+  else setTimeout(() => speak(text, {betty:true}), ms + 80);
+}
 
 /* ------------------------------------------------------------ tuning + scan */
 function setTuned(mhz){ tunedMHz = Number(mhz); $('freqVal').textContent = tunedMHz.toFixed(4); }
@@ -1724,6 +1792,24 @@ function renderSettings(){
     cb.onchange = () => { S.hide[id] = !cb.checked; saveS(); applyLayout(); };
     f.append(lab, cb);
   }
+  const hw = document.createElement('h3'); hw.style.gridColumn = '1/-1'; hw.textContent = 'Warning sounds'; f.append(hw);
+  S.chimes = Object.assign({}, DEF.chimes, S.chimes || {});
+  for (const [k, label] of CHIME_FOR){
+    const lab = document.createElement('label'); lab.htmlFor = 'c_'+k; lab.textContent = label;
+    const row = document.createElement('div'); row.className = 'row';
+    const sel = document.createElement('select'); sel.id = 'c_'+k;
+    for (const [id, c] of Object.entries(CHIMES)){ const o = document.createElement('option'); o.value = id; o.textContent = c.name; sel.append(o); }
+    sel.value = S.chimes[k] || 'none';
+    const pv = document.createElement('button'); pv.textContent = '▶'; pv.setAttribute('aria-label', 'Play ' + label); pv.style.cssText = 'min-height:40px;padding:0 10px;flex:none';
+    sel.onchange = () => { S.chimes[k] = sel.value; saveS(); playChime(sel.value); };
+    pv.onclick = () => playChime(sel.value);
+    sel.style.flex = '1'; lab.style.gridColumn = row.style.gridColumn = '1/-1'; lab.style.marginBottom = '-6px';
+    row.append(sel, pv); f.append(lab, row);
+  }
+  const vl = document.createElement('label'); vl.htmlFor = 'c_vol'; vl.textContent = 'Warning sound volume';
+  const vi = document.createElement('input'); vi.type = 'range'; vi.id = 'c_vol'; vi.min = 0; vi.max = 1; vi.step = 0.05; vi.value = S.chimeVol;
+  vi.onchange = () => { S.chimeVol = +vi.value; saveS(); playChime(S.chimes.cam || 'bell'); };
+  f.append(vl, vi);
   const rs = document.createElement('button'); rs.textContent = 'Reset screen layout'; rs.style.gridColumn = '1/-1';
   rs.onclick = () => { S.layout = {}; S.hide = {}; saveS(); applyLayout(); renderSettings(); toast('Back to the standard layout'); }; f.append(rs);
 }

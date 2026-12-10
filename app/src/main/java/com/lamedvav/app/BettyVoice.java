@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
  * Urgent ones get a two-tone attention chime first. It's a sound-alike: no real recordings are used.
  */
 class BettyVoice {
-    static final class Job { String text; float rate, pitch; String fx; Job(String t, float r, float p, String f) { text = t; rate = r; pitch = p; fx = f; } }
+    static final class Job { String text; float rate, pitch; String fx; Pcm pcm; Job(String t, float r, float p, String f) { text = t; rate = r; pitch = p; fx = f; } }
     static final class Pcm { short[] s; int sr; Pcm(short[] s, int sr) { this.s = s; this.sr = sr; } }
 
     private final Context ctx;
@@ -69,6 +69,54 @@ class BettyVoice {
         q.offer(new Job(text, rate, pitch, fx == null ? "" : fx));
     }
 
+    /** A warning chime from the page's recipe: [[startHz, endHz, ms, wave, vol, gapMs, decay], ...] */
+    void chime(String json, boolean urgent, double volume) {
+        Pcm p = renderChime(json, volume);
+        if (p == null) return;
+        if (urgent) stop();
+        Job j = new Job("chime", 1, 1, "chime"); j.pcm = p;
+        q.offer(j);
+    }
+
+    static Pcm renderChime(String json, double volume) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(json);
+            int sr = 24000;
+            int total = 0;
+            for (int i = 0; i < a.length(); i++) { org.json.JSONArray g = a.getJSONArray(i); total += (int) ((g.getDouble(2) + g.getDouble(5)) * sr / 1000); }
+            if (total <= 0) return null;
+            short[] out = new short[total + sr / 50];
+            int pos = 0; double ph = 0, ph2 = 0, ph3 = 0;
+            java.util.Random rnd = new java.util.Random(3);
+            double vol = Math.max(0, Math.min(1, volume));
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONArray g = a.getJSONArray(i);
+                double f0 = g.getDouble(0), f1 = g.getDouble(1), ms = g.getDouble(2), v = g.getDouble(4), gap = g.getDouble(5);
+                String wave = g.getString(3); boolean decay = g.optInt(6, 0) == 1;
+                int n = (int) (ms * sr / 1000);
+                for (int k = 0; k < n && pos < out.length; k++, pos++) {
+                    double t = (double) k / n, f = f0 + (f1 - f0) * t;
+                    ph += 2 * Math.PI * f / sr; ph2 += 2 * Math.PI * f * 2.76 / sr; ph3 += 2 * Math.PI * f * 5.4 / sr;
+                    double x;
+                    switch (wave) {
+                        case "square": x = Math.signum(Math.sin(ph)) * 0.7; break;
+                        case "sawtooth": x = ((ph / (2 * Math.PI)) % 1.0) * 2 - 1; x *= 0.7; break;
+                        case "triangle": { double u = (ph / (2 * Math.PI)) % 1.0; x = 1 - 4 * Math.abs(u - 0.5); break; }
+                        case "noise": x = rnd.nextDouble() * 2 - 1; break;
+                        case "bell": x = (Math.sin(ph) + 0.5 * Math.sin(ph2) + 0.25 * Math.sin(ph3)) / 1.75; break;
+                        default: x = Math.sin(ph);
+                    }
+                    double secs = (double) k / sr, len = ms / 1000.0;
+                    double env = Math.min(1, secs / 0.004);
+                    if (decay) env *= Math.exp(-6.0 * t); else env *= Math.min(1, Math.max(0, (len - secs) / 0.012));
+                    out[pos] = (short) Math.max(-32767, Math.min(32767, x * env * v * vol * 0.8 * 32767));
+                }
+                pos += (int) (gap * sr / 1000);
+            }
+            return new Pcm(out, sr);
+        } catch (Exception e) { return null; }
+    }
+
     void stop() {
         generation++;
         q.clear();
@@ -87,9 +135,9 @@ class BettyVoice {
                 j = haveFocus ? q.poll(700, TimeUnit.MILLISECONDS) : q.take();
             } catch (InterruptedException e) { return; }
             if (j == null) { audio.abandonAudioFocusRequest(focus); haveFocus = false; continue; }
-            if (!alive || j.text.isEmpty()) continue;
+            if (!alive || (j.text.isEmpty() && j.pcm == null)) continue;
             int gen = generation;
-            Pcm pcm = render(j);
+            Pcm pcm = j.pcm != null ? j.pcm : render(j);
             if (pcm == null || gen != generation) continue;
             if (!haveFocus) { audio.requestAudioFocus(focus); haveFocus = true; }
             play(pcm, gen);

@@ -349,6 +349,12 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Warning chime, played in turn with the voice; urgent ones clear what's queued first */
+        @JavascriptInterface
+        public void chime(String json, boolean urgent, double volume) {
+            ui.post(() -> { if (voice != null) voice.chime(json, urgent, volume); });
+        }
+
         @JavascriptInterface
         public void stop() {
             ui.post(() -> {
