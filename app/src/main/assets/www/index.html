@@ -1072,15 +1072,41 @@ function camsNear(p){
 }
 const alprNear = p => camsNear(p).filter(c => c.cat === 'alpr');
 const voiceNear = p => (S.discovery && S.callAll) ? camsNear(p) : alprNear(p);
+/* Outside data services. Inside the Android app they're fetched natively: no browser CORS rules, so an
+   overloaded server's error reply can't turn into a bare "Failed to fetch". */
+function apiFetch(url, opts){
+  opts = opts || {};
+  if (!(window.LamedVav && LamedVav.httpAsync)) return fetch(url, opts);
+  return new Promise((res, rej) => {
+    const id = (window.__lvHttpN = (window.__lvHttpN || 0) + 1), cb = (window.__lvHttpCb = window.__lvHttpCb || {});
+    cb[id] = {res, rej};
+    window.__lvHttpDone = window.__lvHttpDone || ((i, st, txt) => { const c = window.__lvHttpCb[i]; delete window.__lvHttpCb[i]; if (!c) return;
+      if (st <= 0) c.rej(new Error(txt || 'no connection'));
+      else c.res({ok:st >= 200 && st < 300, status:st, json:async () => JSON.parse(txt), text:async () => txt}); });
+    LamedVav.httpAsync(id, url, opts.method || 'GET', opts.body || '', (opts.headers || {})['Content-Type'] || '');
+  });
+}
+// public Overpass servers: the main one is often overloaded, so fall through to the others
+const OVERPASS_ALT = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.osm.jp/api/interpreter'];
+async function overpass(q){
+  const list = [S.overpass, ...OVERPASS_ALT.filter(u => u !== S.overpass)];
+  let last = null;
+  for (const url of list){
+    try {
+      const r = await apiFetch(url, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if (r.ok) return await r.json();
+      last = new Error('server busy (' + r.status + ')');
+    } catch(err) { last = err; }
+  }
+  throw last || new Error('no server answered');
+}
 async function loadCams(s, w, n, e){
   if (loadedBoxes.some(b => b[0]<=s && b[1]<=w && b[2]>=n && b[3]>=e)) return true;
   if ((n-s)*(e-w) > 4) { toast('Trip too long to load all cameras at once; showing what is loaded.'); return false; }
   const bb = `(${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)})`;
   const q = `[out:json][timeout:25];(node["surveillance:type"="ALPR"]${bb};node["man_made"="surveillance"]${bb};node["highway"="speed_camera"]${bb};);out body;`;
   try {
-    const r = await fetch(S.overpass, {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json(); (j.elements || []).forEach(addCam);
+    const j = await overpass(q); (j.elements || []).forEach(addCam);
     loadedBoxes.push([s, w, n, e]); drawCams(); return true;
   } catch(err) { toast('Camera data failed to load: ' + err.message); return false; }
 }
@@ -1127,7 +1153,7 @@ map.on('moveend', () => { clearTimeout(camTimer); camTimer = setTimeout(() => {
 let route = null, destPt = null, destMarker = null, lastSig = '', lastReroute = 0, offCount = 0, planning = false;
 async function osrm(pts, alts){
   const url = `${S.osrm.replace(/\/$/,'')}/route/v1/driving/${pts.map(p=>p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=true&alternatives=${alts?3:'false'}`;
-  const r = await fetch(url); const j = await r.json();
+  const r = await apiFetch(url); const j = await r.json();
   if (j.code !== 'Ok') throw new Error(j.message || j.code);
   return j.routes;
 }
@@ -1632,7 +1658,7 @@ $('searchForm').onsubmit = async e => {
   let url = 'https://nominatim.openstreetmap.org/search?format=json&limit=6&q=' + encodeURIComponent(q);
   if (pos && pos.lat != null) url += `&viewbox=${pos.lon-0.5},${pos.lat+0.5},${pos.lon+0.5},${pos.lat-0.5}`;
   try {
-    const j = await (await fetch(url, {headers:{'Accept-Language':'en'}})).json();
+    const j = await (await apiFetch(url, {headers:{'Accept-Language':'en'}})).json();
     R_.innerHTML = '';
     if (!j.length) R_.textContent = 'No results.';
     for (const r of j){

@@ -30,7 +30,9 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import org.json.JSONObject;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -365,6 +367,42 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String mode() { return mode; }
+
+        /** Fetch an https data service (cameras, search, routing) natively and hand the reply to the page.
+         *  Avoids browser CORS failures when a busy server answers with an error page. */
+        @JavascriptInterface
+        public void httpAsync(int id, String url, String method, String body, String ctype) {
+            new Thread(() -> {
+                int st = 0; String txt;
+                try {
+                    if (url == null || !url.startsWith("https://")) throw new Exception("only https addresses");
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(15000); c.setReadTimeout(45000);
+                    c.setRequestMethod("POST".equalsIgnoreCase(method) ? "POST" : "GET");
+                    c.setRequestProperty("User-Agent", "LamedVav-Android/1.1 (personal navigation app)");
+                    c.setRequestProperty("Accept-Language", "en");
+                    if ("POST".equalsIgnoreCase(method)) {
+                        c.setDoOutput(true);
+                        if (ctype != null && !ctype.isEmpty()) c.setRequestProperty("Content-Type", ctype);
+                        try (OutputStream os = c.getOutputStream()) { os.write((body == null ? "" : body).getBytes(StandardCharsets.UTF_8)); }
+                    }
+                    st = c.getResponseCode();
+                    InputStream in = st >= 400 ? c.getErrorStream() : c.getInputStream();
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    if (in != null) {
+                        byte[] buf = new byte[16384]; int n;
+                        while ((n = in.read(buf)) > 0 && bo.size() < 20_000_000) bo.write(buf, 0, n);
+                        in.close();
+                    }
+                    txt = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+                    c.disconnect();
+                } catch (Exception e) {
+                    st = 0; txt = e.getMessage() == null ? "no connection" : e.getMessage();
+                }
+                final String js = "window.__lvHttpDone&&window.__lvHttpDone(" + id + "," + st + "," + JSONObject.quote(txt) + ")";
+                ui.post(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
 
         @JavascriptInterface
         public String getLocation() { return sensors.locationJson(); }
