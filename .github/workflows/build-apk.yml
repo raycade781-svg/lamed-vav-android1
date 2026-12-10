@@ -28,6 +28,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Bundle the map library (Leaflet) so the app starts on a weak signal
+        run: |
+          mkdir -p app/src/main/assets/www/lib/leaflet
+          for f in leaflet.min.js leaflet.min.css; do
+            curl -fsSL --retry 3 "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/$f" -o "app/src/main/assets/www/lib/leaflet/$f"
+          done
+
       - name: Build debug APK
         shell: bash
         run: |

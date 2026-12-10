@@ -23,6 +23,7 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -30,6 +31,11 @@ import android.widget.EditText;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -47,11 +53,22 @@ import java.util.Locale;
  *   - screen stays on while the app is open
  *   - a setting for the unit's address and an offline screen with retry
  *   - GeoJSON export saved to Downloads
+ *
+ * Phone-only mode: when the unit can't be reached (or the user picks it), the same app runs from
+ * inside the APK, served at https://app.lamedvav.local/, using the phone's GPS, Bluetooth and
+ * Wi-Fi (see PhoneSensors). Radio direction-finding and the V1 need the unit.
  */
 public class MainActivity extends Activity {
 
     static final String DEFAULT_URL = "http://192.168.50.1:8090/";
     static final String OFFLINE_PAGE = "file:///android_asset/offline.html";
+    static final String APP_HOST = "app.lamedvav.local";
+    static final String PHONE_URL = "https://" + APP_HOST + "/index.html";
+    static final String LEAFLET = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/";
+    static final int PERM_REQ = 7;
+
+    private String mode = "unit";          // what is loaded now: "unit" or "phone"
+    private PhoneSensors sensors;
 
     private WebView web;
     private TextToSpeech tts;
@@ -84,15 +101,84 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         ws.setAllowFileAccess(true);              // only for the bundled offline page
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        // phone mode is served over https but talks to a team hub on plain http
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
         web.addJavascriptInterface(new Bridge(), "LamedVav");
         web.setWebViewClient(new Client());
 
         setupTts();
+        sensors = new PhoneSensors(this);
+        start();
+    }
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState);
-        else web.loadUrl(unitUrl());
+    // ---------------------------------------------------------------- unit or phone
+
+    String modePref() { return prefs.getString("mode", "auto"); }
+
+    /** auto: use the unit if it answers within ~1.5 s, otherwise run on the phone alone */
+    void start() {
+        String m = modePref();
+        if (m.equals("phone")) { loadPhone(); return; }
+        if (m.equals("unit")) { loadUnit(); return; }
+        final String u = unitUrl();
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(u + "api/state?since=999999").openConnection();
+                c.setConnectTimeout(1500); c.setReadTimeout(1500);
+                ok = c.getResponseCode() == 200;
+                c.disconnect();
+            } catch (Exception ignored) { }
+            final boolean reachable = ok;
+            ui.post(() -> { if (reachable) loadUnit(); else loadPhone(); });
+        }).start();
+    }
+
+    void loadUnit() {
+        mode = "unit";
+        sensors.stop();
+        web.loadUrl(unitUrl());
+    }
+
+    void loadPhone() {
+        mode = "phone";
+        List<String> need = new ArrayList<>();
+        String[] perms = Build.VERSION.SDK_INT >= 31
+                ? new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION, "android.permission.BLUETOOTH_SCAN"}
+                : new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION};
+        for (String p : perms) if (!sensors.has(p)) need.add(p);
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), PERM_REQ);
+        else sensors.start();
+        web.loadUrl(PHONE_URL);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == PERM_REQ && "phone".equals(mode)) {
+            sensors.start();
+            if (!sensors.has(android.Manifest.permission.ACCESS_FINE_LOCATION) && !sensors.has(android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                toast("Lamed Vav needs location to show where you are");
+        }
+    }
+
+    /** Files of the bundled app, served as https://app.lamedvav.local/... (and Leaflet, if bundled) */
+    WebResourceResponse asset(String path) {
+        try {
+            InputStream in = getAssets().open(path);
+            String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "application/javascript"
+                    : path.endsWith(".css") ? "text/css" : path.endsWith(".png") ? "image/png"
+                    : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".json") ? "application/json" : "application/octet-stream";
+            WebResourceResponse r = new WebResourceResponse(mime, "utf-8", in);
+            Map<String, String> h = new HashMap<>();
+            h.put("Access-Control-Allow-Origin", "*");
+            h.put("Cache-Control", "no-cache");
+            r.setResponseHeaders(h);
+            return r;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     String unitUrl() {
@@ -105,18 +191,34 @@ public class MainActivity extends Activity {
         if (!url.startsWith("http://") && !url.startsWith("https://")) url = "http://" + url;
         if (!url.endsWith("/")) url = url + "/";
         prefs.edit().putString("url", url).apply();
-        web.loadUrl(url);
+        loadUnit();
     }
 
     // ---------------------------------------------------------------- web view
 
     private class Client extends WebViewClient {
         @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+            String url = req.getUrl().toString();
+            if (APP_HOST.equals(req.getUrl().getHost())) {
+                String path = req.getUrl().getPath();
+                if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
+                if (path.startsWith("/api/")) return null;          // handled inside the page
+                return asset("www" + path);
+            }
+            if (url.startsWith(LEAFLET)) {                          // bundled copy: map works on a weak signal
+                WebResourceResponse r = asset("www/lib/leaflet/" + url.substring(LEAFLET.length()));
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
             Uri u = req.getUrl();
             Uri unit = Uri.parse(unitUrl());
             boolean sameUnit = u.getHost() != null && u.getHost().equals(unit.getHost()) && u.getPort() == unit.getPort();
-            if (sameUnit || "file".equals(u.getScheme())) return false;
+            if (sameUnit || "file".equals(u.getScheme()) || APP_HOST.equals(u.getHost())) return false;
             // Outside links (map attribution, OpenStreetMap edit links) open in the phone's browser
             try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
             return true;
@@ -124,16 +226,11 @@ public class MainActivity extends Activity {
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
-            if (req.isForMainFrame() && !req.getUrl().toString().startsWith("file:")) {
-                view.loadUrl(OFFLINE_PAGE);
+            if (req.isForMainFrame() && "unit".equals(mode)) {
+                // unit went away: in auto mode carry on with the phone alone
+                if (modePref().equals("auto")) loadPhone(); else view.loadUrl(OFFLINE_PAGE);
             }
         }
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        web.saveState(out);
     }
 
     @Override
@@ -149,10 +246,32 @@ public class MainActivity extends Activity {
     void showBackMenu() {
         new AlertDialog.Builder(this)
                 .setTitle("Lamed Vav")
-                .setItems(new CharSequence[]{"Reload", "Unit address…", "Exit"}, (d, which) -> {
-                    if (which == 0) web.loadUrl(unitUrl());
-                    else if (which == 1) askAddress();
+                .setItems(new CharSequence[]{"Reload", "Run on: " + modeLabel(), "Unit address…", "Exit"}, (d, which) -> {
+                    if (which == 0) start();
+                    else if (which == 1) askMode();
+                    else if (which == 2) askAddress();
                     else finish();
+                })
+                .show();
+    }
+
+    String modeLabel() {
+        String m = modePref();
+        return m.equals("phone") ? "phone only" : m.equals("unit") ? "Lamed Vav unit" : "automatic (now " + ("phone".equals(mode) ? "phone" : "unit") + ")";
+    }
+
+    void askMode() {
+        final String[] keys = {"auto", "phone", "unit"};
+        int cur = java.util.Arrays.asList(keys).indexOf(modePref());
+        new AlertDialog.Builder(this)
+                .setTitle("Run Lamed Vav on")
+                .setSingleChoiceItems(new CharSequence[]{
+                        "Automatic: the unit when it's connected, otherwise the phone",
+                        "Phone only: GPS, Bluetooth and Wi-Fi of this phone",
+                        "Lamed Vav unit (wired)"}, cur, (d, w) -> {
+                    prefs.edit().putString("mode", keys[w]).apply();
+                    d.dismiss();
+                    start();
                 })
                 .show();
     }
@@ -267,10 +386,22 @@ public class MainActivity extends Activity {
         public String getUrl() { return unitUrl(); }
 
         @JavascriptInterface
+        public String mode() { return mode; }
+
+        @JavascriptInterface
+        public String getLocation() { return sensors.locationJson(); }
+
+        @JavascriptInterface
+        public String scanResults() { return sensors.drain(); }
+
+        @JavascriptInterface
+        public String scanStatus() { return sensors.status(); }
+
+        @JavascriptInterface
         public void setUrl(String url) { ui.post(() -> setUnitUrl(url)); }
 
         @JavascriptInterface
-        public void retry() { ui.post(() -> web.loadUrl(unitUrl())); }
+        public void retry() { ui.post(() -> start()); }
     }
 
     private void saveToDownloads(String name, String text) {
@@ -303,6 +434,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (tts != null) tts.shutdown();
+        if (sensors != null) sensors.stop();
         if (web != null) web.destroy();
         super.onDestroy();
     }

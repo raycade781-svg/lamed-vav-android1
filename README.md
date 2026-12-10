@@ -2,6 +2,13 @@
 
 An Android app (Android 8.0 and newer) that runs Lamed Vav full screen on your phone.
 
+## Two ways to run
+
+- **Phone only (no wiring):** maps, Satellite/Terrain views, search and turn-by-turn, license-plate camera callouts and avoidance, drive log, team and friends all run on the phone. It uses the phone's GPS, and listens with the phone's Bluetooth and Wi-Fi for Flock-style devices. Radio direction-finding (KrakenSDR) and the Valentine One need the unit, so those are hidden.
+- **With the Lamed Vav unit:** everything, including radio direction-finding and the V1.
+
+By default the app picks automatically: the unit if it answers, otherwise the phone. To choose, press Back on the main screen → **Run on**.
+
 The map, routing, camera callouts, drive log and everything else still run on the Lamed Vav unit in the T-top box. The app opens them full screen and adds what a phone browser can't do well:
 
 - **Voice:** callouts and turn-by-turn directions are spoken through the phone's own text-to-speech. It uses a US-English female voice if one is installed, and lowers your music while it talks.

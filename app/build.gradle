@@ -7,8 +7,9 @@ android {
         applicationId 'com.lamedvav.app'
         minSdk 26          // Android 8.0 and newer
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        // each GitHub build gets a higher number so it installs over the last one
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer)
+        versionName "1.1." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
     }
     buildTypes {
         release { minifyEnabled false }
