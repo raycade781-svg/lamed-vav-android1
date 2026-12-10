@@ -377,7 +377,7 @@ public class MainActivity extends Activity {
                 try {
                     if (url == null || !url.startsWith("https://")) throw new Exception("only https addresses");
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setConnectTimeout(15000); c.setReadTimeout(45000);
+                    c.setConnectTimeout(15000); c.setReadTimeout(90000);
                     c.setRequestMethod("POST".equalsIgnoreCase(method) ? "POST" : "GET");
                     c.setRequestProperty("User-Agent", "LamedVav-Android/1.1 (personal navigation app)");
                     c.setRequestProperty("Accept-Language", "en");

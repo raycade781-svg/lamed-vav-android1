@@ -1046,7 +1046,9 @@ function logRadar(a, sw){
 }
 
 /* ------------------------------------------------------------ ALPR cameras (OpenStreetMap / DeFlock data) */
-const cams = new Map(), camGrid = new Map(), loadedBoxes = [], spokenCams = new Set();
+const cams = new Map(), camGrid = new Map(), spokenCams = new Set();
+// areas already loaded, per kind: plate readers + speed cameras ('alpr'), all other cameras ('cctv')
+const camBoxes = {alpr:[], cctv:[]}, loadedBoxes = camBoxes.alpr;
 let camLast = 0;
 const camLayer = L.layerGroup().addTo(map);
 const CARD = {N:0,NNE:22.5,NE:45,ENE:67.5,E:90,ESE:112.5,SE:135,SSE:157.5,S:180,SSW:202.5,SW:225,WSW:247.5,W:270,WNW:292.5,NW:315,NNW:337.5};
@@ -1100,16 +1102,63 @@ async function overpass(q){
   }
   throw last || new Error('no server answered');
 }
-async function loadCams(s, w, n, e){
-  if (loadedBoxes.some(b => b[0]<=s && b[1]<=w && b[2]>=n && b[3]>=e)) return true;
+const covered = (list, s, w, n, e) => list.some(b => b[0] <= s && b[1] <= w && b[2] >= n && b[3] >= e);
+// One Overpass request at a time. Firing a new one every few seconds while a slow one is still
+// running gets the phone rate-limited by the server, and then nothing loads.
+let camChain = Promise.resolve(), camView = null, camAnnounced = false;
+function loadCams(s, w, n, e){ const p = camChain.then(() => loadCamsNow(s, w, n, e)); camChain = p.catch(() => {}); return p; }
+function loadCamsView(s, w, n, e){            // map moves: only the latest view matters
+  if (camView) { camView.box = [s, w, n, e]; return; }
+  camView = {box:[s, w, n, e]};
+  camChain = camChain.then(() => { const b = camView.box; camView = null; return loadCamsNow(...b); }).catch(() => {});
+}
+async function loadCamsNow(s, w, n, e){
+  // load at least ~6 km around, so driving doesn't need a request every few blocks
+  const cy = (s + n) / 2, cx = (w + e) / 2;
+  s = Math.min(s, cy - 0.03); n = Math.max(n, cy + 0.03); w = Math.min(w, cx - 0.04); e = Math.max(e, cx + 0.04);
   if ((n-s)*(e-w) > 4) { toast('Trip too long to load all cameras at once; showing what is loaded.'); return false; }
   const bb = `(${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)})`;
-  const q = `[out:json][timeout:25];(node["surveillance:type"="ALPR"]${bb};node["man_made"="surveillance"]${bb};node["highway"="speed_camera"]${bb};);out body;`;
-  try {
-    const j = await overpass(q); (j.elements || []).forEach(addCam);
-    loadedBoxes.push([s, w, n, e]); drawCams(); return true;
-  } catch(err) { toast('Camera data failed to load: ' + err.message); return false; }
+  let ok = true;
+  if (!covered(camBoxes.alpr, s, w, n, e)) {
+    try {
+      const before = [...cams.values()].filter(c => c.cat === 'alpr').length;
+      const j = await overpass(`[out:json][timeout:60];(node["surveillance:type"="ALPR"]${bb};node["surveillance:type"="alpr"]${bb};node["highway"="speed_camera"]${bb};);out body;`);
+      (j.elements || []).forEach(addCam);
+      camBoxes.alpr.push([s, w, n, e, Date.now()]); drawCams(); saveCams();
+      const now = [...cams.values()].filter(c => c.cat === 'alpr').length;
+      if (!camAnnounced) { camAnnounced = true; toast(now ? `${now} license plate camera${now === 1 ? '' : 's'} mapped nearby` : 'No license plate cameras mapped nearby yet'); }
+      else if (now > before && sheetOpen == null) toast(`${now - before} more plate camera${now - before === 1 ? '' : 's'} loaded`);
+    } catch(err) { ok = false; toast('Camera data failed to load: ' + err.message); }
+  }
+  // every other camera (CCTV etc.) is only shown in Discovery mode, and is a much bigger download
+  if (S.discovery && !covered(camBoxes.cctv, s, w, n, e)) {
+    try {
+      const j = await overpass(`[out:json][timeout:60];(node["man_made"="surveillance"]${bb};);out body;`);
+      (j.elements || []).forEach(addCam);
+      camBoxes.cctv.push([s, w, n, e, Date.now()]); drawCams(); saveCams();
+    } catch(err) { ok = false; toast('Street camera data failed to load: ' + err.message); }
+  }
+  return ok;
 }
+/* keep what's been loaded on the phone: shows instantly next time and works on a weak signal */
+function saveCams(){
+  try {
+    const list = [...cams.values()].slice(-25000).map(c => [c.id, +c.lat.toFixed(6), +c.lon.toFixed(6), c.cat, c.make, c.op, c.dirs]);
+    localStorage.setItem('rfnav.cams2', JSON.stringify({v:1, list, boxes:camBoxes}));
+  } catch(e){}
+}
+(function restoreCams(){
+  try {
+    const j = JSON.parse(localStorage.getItem('rfnav.cams2') || 'null'); if (!j || j.v !== 1) return;
+    for (const [id, lat, lon, cat, make, op, dirs] of j.list){
+      const c = {id, lat, lon, cat, make, op, dirs};
+      cams.set(id, c); const k = cellKey(Math.floor(lat*100), Math.floor(lon*100));
+      if (!camGrid.has(k)) camGrid.set(k, []); camGrid.get(k).push(c);
+    }
+    const week = Date.now() - 7 * 864e5;          // re-check areas loaded more than a week ago
+    for (const k of ['alpr', 'cctv']) for (const b of (j.boxes && j.boxes[k]) || []) if (b[4] > week) camBoxes[k].push(b);
+  } catch(e){}
+})();
 function drawCams(){
   camLayer.clearLayers();
   $('camBtn').classList.toggle('on', !!S.showCams);
@@ -1146,7 +1195,7 @@ map.on('moveend', () => { clearTimeout(camTimer); camTimer = setTimeout(() => {
   drawCams();
   if ((S.showCams || S.camVoice !== 'off' || S.flockAlerts) && map.getZoom() >= 12 && Date.now() - camLast > 4000) {
     camLast = Date.now(); const b = map.getBounds().pad(0.5);
-    loadCams(b.getSouth(), b.getWest(), b.getNorth(), b.getEast());
+    loadCamsView(b.getSouth(), b.getWest(), b.getNorth(), b.getEast());
   } }, 600); });
 
 /* ------------------------------------------------------------ routing */
