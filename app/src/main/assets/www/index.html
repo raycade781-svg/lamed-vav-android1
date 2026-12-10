@@ -125,6 +125,7 @@ body.lv-edit #fabs button{z-index:1002}
 #lvBar span{color:var(--mute);font-size:14px}
 #lvBar .row{justify-content:center}
 body.lv-edit #lvBar{display:grid}
+.lv-night{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)}
 .lightmap .leaflet-control-attribution{background:rgba(255,255,255,.75)!important;color:#333!important}
 .lightmap .leaflet-control-attribution a{color:#333!important}
 /* phone-only mode: no radio unit, so its controls are hidden */
@@ -429,7 +430,10 @@ const MAP_STYLES = {
                                           [ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxNativeZoom:19, pane:'overlayPane'}]]},
   terrain:   {name:'Terrain',   layers:[['https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {maxNativeZoom:17, subdomains:'abc', attribution:'&copy; OpenTopoMap (CC-BY-SA), &copy; OpenStreetMap contributors, SRTM'}]]},
   topo:      {name:'Topo',      layers:[[ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {maxNativeZoom:19, attribution:'&copy; Esri, USGS, NOAA'}]]},
-  dark:      {name:'Dark',      layers:[['https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {subdomains:'abcd', attribution:'&copy; OpenStreetMap contributors &copy; CARTO'}]]},
+  // CARTO's dark tiles now need an API key; Esri's dark grey canvas doesn't (detail to zoom 16, enlarged above)
+  dark:      {name:'Dark',      layers:[[ESRI+'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxNativeZoom:16, attribution:'&copy; Esri, HERE, Garmin, OpenStreetMap contributors'}],
+                                          [ESRI+'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {maxNativeZoom:16, pane:'overlayPane'}]]},
+  night:     {name:'Night',     layers:[['https://tile.openstreetmap.org/{z}/{x}/{y}.png', {className:'lv-night', attribution:'&copy; OpenStreetMap contributors'}]]},
 };
 const RELIEF = [ESRI+'Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', {maxNativeZoom:16, opacity:.45, attribution:'Hillshade &copy; Esri'}];
 let baseLayers = [], reliefLayer = null;
@@ -1390,6 +1394,7 @@ function renderMapSheet(){
   for (const k of Object.keys(MAP_STYLES)){
     const b = document.createElement('button'); b.className = S.mapStyle === k ? 'on' : '';
     const th = document.createElement('div'); th.className = 'th'; th.style.backgroundImage = `url("${tileThumb(k)}")`;
+    if (k === 'night') th.style.filter = 'invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)';
     const sp = document.createElement('span'); sp.textContent = MAP_STYLES[k].name;
     b.append(th, sp); b.onclick = () => { S.mapStyle = k; saveS(); applyMapStyle(); renderMapSheet(); }; g.append(b);
   }
