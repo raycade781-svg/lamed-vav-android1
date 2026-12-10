@@ -1,0 +1,26 @@
+name: Diagnose camera data
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Overpass like the app does
+        shell: bash
+        run: |
+          Q='[out:json][timeout:25];(node["surveillance:type"="ALPR"](41.84,-87.70,41.92,-87.60);node["man_made"="surveillance"](41.84,-87.70,41.92,-87.60);node["highway"="speed_camera"](41.84,-87.70,41.92,-87.60););out body;'
+          for u in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.osm.jp/api/interpreter; do
+            echo "=== $u"
+            curl -s -m 60 -o out.json -w "HTTP %{http_code}, %{size_download} bytes, %{time_total}s\n" -A "LamedVav-Android/1.1 (personal navigation app)" \
+              -H "Content-Type: application/x-www-form-urlencoded" --data-urlencode "data=$Q" "$u" || echo "curl failed"
+            head -c 300 out.json; echo
+            python3 - <<'P'
+          import json
+          try:
+              j=json.load(open('out.json')); el=j.get('elements',[])
+              alpr=[e for e in el if e.get('tags',{}).get('surveillance:type','').lower()=='alpr']
+              print('elements', len(el), 'ALPR', len(alpr), 'remark', j.get('remark'))
+              print('makes', sorted({e['tags'].get('manufacturer','?') for e in alpr})[:10])
+          except Exception as ex: print('not JSON:', ex)
+          P
+          done
