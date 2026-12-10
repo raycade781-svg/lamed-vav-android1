@@ -1,0 +1,59 @@
+# Publishes the iPhone / web version of Lamed Vav and the daily plate-camera list to GitHub Pages
+# (branch gh-pages). Address: https://raycade781-svg.github.io/lamed-vav-android1/
+name: Publish web app and camera list
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/src/main/assets/www/**', 'web/**', '.github/workflows/web.yml']
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start from what's published (keeps the camera list if the map server is down)
+        run: |
+          git clone --depth 1 --branch gh-pages "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" site || mkdir -p site
+          rm -rf site/.git
+
+      - name: Web app
+        run: |
+          python3 - <<'P'
+          s = open('app/src/main/assets/www/index.html').read()
+          head = ('<link rel="manifest" href="manifest.webmanifest">\n'
+                  '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n'
+                  '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+                  '<meta name="mobile-web-app-capable" content="yes">\n'
+                  '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
+                  '<meta name="apple-mobile-web-app-title" content="Lamed Vav">\n'
+                  '<script>window.LV_FORCE_PHONE = true; window.LV_CAM_MIRROR = "cams/";</script>\n')
+          s = s.replace('<meta name="theme-color" content="#0d1117">', '<meta name="theme-color" content="#0d1117">\n' + head, 1)
+          open('site/index.html', 'w').write(s)
+          P
+          cp web/manifest.webmanifest web/*.png site/
+          touch site/.nojekyll
+
+      - name: Plate-camera list from OpenStreetMap
+        if: github.event_name != 'push' || hashFiles('site/cams/index.json') == ''
+        run: python3 web/tools/build_cams.py site/cams
+
+      - name: Publish
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" gh-pages

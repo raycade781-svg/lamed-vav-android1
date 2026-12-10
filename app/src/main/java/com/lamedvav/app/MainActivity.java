@@ -380,12 +380,12 @@ public class MainActivity extends Activity {
         public void httpAsync(int id, String url, String method, String body, String ctype) {
             new Thread(() -> {
                 int st = 0; String txt;
-                // DeFlock region files are big (a few MB) and versioned (?v=...): keep them on the phone
+                // plate-camera region files are big (a few MB) and versioned (?v=...): keep them on the phone
                 File cached = null;
-                if (url != null && url.startsWith("https://cdn.deflock.me/regions/") && !url.contains("index.json")) {
-                    File dir = new File(getFilesDir(), "deflock");
+                if (url != null && url.contains(".github.io/") && url.contains("/cams/") && !url.contains("index.json")) {
+                    File dir = new File(getFilesDir(), "cams");
                     dir.mkdirs();
-                    cached = new File(dir, url.substring(url.indexOf("/regions/") + 9).replaceAll("[^A-Za-z0-9.=-]", "_"));
+                    cached = new File(dir, url.substring(url.indexOf("/cams/") + 6).replaceAll("[^A-Za-z0-9.=-]", "_"));
                 }
                 try {
                     if (url == null || !url.startsWith("https://")) throw new Exception("only https addresses");

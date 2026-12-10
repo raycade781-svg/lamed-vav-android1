@@ -131,6 +131,7 @@ body.lv-edit #lvBar{display:grid}
 /* phone-only mode: no radio unit, so its controls are hidden */
 html.phone #freqCard,html.phone #rose,html.phone #targetsBtn,html.phone #pKr,html.phone #pRad,html.phone #pSim,html.phone #live{display:none!important}
 html.phone #dock{grid-template-columns:1fr}
+html.noscan #pDet{display:none!important}
 @media (max-width:560px){#fabs{bottom:300px;top:calc(env(safe-area-inset-top,0px) + 130px)}#dock{grid-template-columns:minmax(0,1fr) 84px}#rose{width:84px;height:84px}#liveCard{grid-column:1/-1;order:3}#navDist{font-size:24px}#navArrow{width:52px;height:52px}#nav{grid-template-columns:56px 1fr auto}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -297,10 +298,24 @@ if (window.LamedVav) {
    the unit's hardware, so those parts are hidden. Add ?phone=1 to try it in a browser. */
 (function(){
   const app = window.LamedVav;
-  const PHONE = (app && app.mode && app.mode() === 'phone') || /[?&]phone=1\b/.test(location.search);
+  const PHONE = (app && app.mode && app.mode() === 'phone') || /[?&]phone=1\b/.test(location.search) || window.LV_FORCE_PHONE;
   if (!PHONE) return;
   window.LV_PHONE = true;
   document.documentElement.classList.add('phone');
+  if (!app) {
+    // in a browser (iPhone home-screen app): no Bluetooth/Wi-Fi scanner, and iOS only allows sound
+    // after the first tap, so unlock speech + chimes then; keep the screen awake while driving
+    document.documentElement.classList.add('noscan');
+    const unlock = () => {
+      try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch(e){}
+      try { window.__lvAudioUnlock && window.__lvAudioUnlock(); } catch(e){}
+      removeEventListener('pointerdown', unlock, true);
+    };
+    addEventListener('pointerdown', unlock, true);
+    let lock = null;
+    const wake = async () => { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch(e){} };
+    document.addEventListener('visibilitychange', wake); addEventListener('pointerdown', wake, {once:true}); wake();
+  }
   const realFetch = window.fetch.bind(window);
   const P = {pos:{lat:null, lon:null, heading:null, heading_held:false, speed:0, fix:0, t:0},
              fastSince:0, dets:[], next:1, scan:{ok:false, msg:'Starting…'}, last:{}};
@@ -1113,25 +1128,27 @@ function loadCamsView(s, w, n, e){            // map moves: only the latest view
   camView = {box:[s, w, n, e]};
   camChain = camChain.then(() => { const b = camView.box; camView = null; return loadCamsNow(...b); }).catch(() => {});
 }
-/* DeFlock (deflock.me) publishes every mapped plate reader as ready-made region files, 20° x 20°
-   each, on a fast CDN. One download covers several states, so this is the main source; the
-   slower Overpass server is the fallback. In the app the files are also kept on the phone. */
-const DEFLOCK = 'https://cdn.deflock.me/regions/';
-let dfIndex = null; const dfDone = new Set();
-async function deflockIndex(){
-  if (dfIndex && dfIndex.expiration_utc * 1000 > Date.now()) return dfIndex;
-  const r = await apiFetch(DEFLOCK + 'index.json'); if (!r.ok) throw new Error('DeFlock ' + r.status);
-  return dfIndex = await r.json();
+/* Plate cameras: a list of every ALPR mapped on OpenStreetMap, rebuilt daily by this project's GitHub
+   job and published as 20° x 20° region files. One download covers several states, so this is the main
+   source; the slower Overpass server is the fallback. In the Android app the files are kept on the phone.
+   (Data (c) OpenStreetMap contributors, ODbL.) */
+const CAM_LIST = window.LV_CAM_MIRROR || 'https://raycade781-svg.github.io/lamed-vav-android1/cams/';
+let camIndex = null, camIndexAt = 0; const camListDone = new Set();
+async function camListIndex(){
+  if (camIndex && Date.now() - camIndexAt < 6 * 3600e3) return camIndex;
+  const r = await apiFetch(CAM_LIST + 'index.json?t=' + Math.floor(Date.now() / 3600e3)); if (!r.ok) throw new Error('camera list ' + r.status);
+  camIndex = await r.json(); camIndexAt = Date.now(); return camIndex;
 }
-async function loadDeflock(s, w, n, e){
-  const ix = await deflockIndex(), sz = ix.tile_size_degrees || 20;
+async function loadCamList(s, w, n, e){
+  const ix = await camListIndex(), sz = ix.tile || 20;
   for (let la = Math.floor(s / sz) * sz; la <= n; la += sz) for (let lo = Math.floor(w / sz) * sz; lo <= e; lo += sz){
-    const key = `${la}/${lo}`; if (dfDone.has(key)) continue;
-    if (!(ix.regions || []).includes(key)) { dfDone.add(key); continue; }
-    const r = await apiFetch(String(ix.tile_url).replace('{lat}/{lon}', key)); if (!r.ok) throw new Error('DeFlock ' + r.status);
+    const key = `${la}_${lo}`; if (camListDone.has(key)) continue;
+    if (!(ix.regions || []).includes(key)) { camListDone.add(key); continue; }
+    const r = await apiFetch(`${CAM_LIST}${key}.json?v=${ix.updated}`); if (!r.ok) throw new Error('camera list ' + r.status);
     const arr = await r.json();
-    for (const a of arr) addCam({id:a.id, lat:a.lat, lon:a.lon, src:'df', tags:Object.assign({'surveillance:type':'ALPR'}, a.tags)});
-    dfDone.add(key);
+    for (const [id, lat, lon, make, direction, operator] of arr)
+      addCam({id, lat, lon, src:'df', tags:{'surveillance:type':'ALPR', manufacturer:make || undefined, direction:direction || undefined, operator:operator || undefined}});
+    camListDone.add(key);
   }
 }
 async function loadCamsNow(s, w, n, e){
@@ -1145,9 +1162,9 @@ async function loadCamsNow(s, w, n, e){
     try {
       const before = [...cams.values()].filter(c => c.cat === 'alpr').length;
       let viaDeflock = false;
-      try { await loadDeflock(s, w, n, e); viaDeflock = true; } catch(err) { /* fall back to Overpass */ }
+      try { await loadCamList(s, w, n, e); viaDeflock = true; } catch(err) { /* fall back to Overpass */ }
       if (viaDeflock) {
-        // speed cameras aren't in DeFlock; a small extra query, and its failure isn't worth a warning
+        // speed cameras aren't in the list; a small extra query, and its failure isn't worth a warning
         overpass(`[out:json][timeout:30];node["highway"="speed_camera"]${bb};out body;`).then(j => { (j.elements || []).forEach(addCam); drawCams(); }).catch(() => {});
       } else {
         const j = await overpass(`[out:json][timeout:60];(node["surveillance:type"="ALPR"]${bb};node["surveillance:type"="alpr"]${bb};node["highway"="speed_camera"]${bb};);out body;`);
@@ -1420,6 +1437,7 @@ const CHIME_FOR = [['cam','Camera ahead'],['flocked','Flocked / spotted'],['devi
                    ['radar','Radar: X / K band'],['ka','Radar: Ka band'],['laser','Laser'],['start','Drive start / end']];
 const chimeMs = id => (CHIMES[id] || CHIMES.none).segs.reduce((t, s) => t + s[2] + s[5], 0);
 let actx = null;
+window.__lvAudioUnlock = () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); const b = actx.createBuffer(1, 1, 22050), n = actx.createBufferSource(); n.buffer = b; n.connect(actx.destination); n.start(0); } catch(e){} };
 function playChimeWeb(id){
   const segs = (CHIMES[id] || CHIMES.none).segs; if (!segs.length) return;
   try {
