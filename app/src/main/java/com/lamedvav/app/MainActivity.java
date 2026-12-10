@@ -374,8 +374,22 @@ public class MainActivity extends Activity {
         public void httpAsync(int id, String url, String method, String body, String ctype) {
             new Thread(() -> {
                 int st = 0; String txt;
+                // DeFlock region files are big (a few MB) and versioned (?v=...): keep them on the phone
+                File cached = null;
+                if (url != null && url.startsWith("https://cdn.deflock.me/regions/") && !url.contains("index.json")) {
+                    File dir = new File(getFilesDir(), "deflock");
+                    dir.mkdirs();
+                    cached = new File(dir, url.substring(url.indexOf("/regions/") + 9).replaceAll("[^A-Za-z0-9.=-]", "_"));
+                }
                 try {
                     if (url == null || !url.startsWith("https://")) throw new Exception("only https addresses");
+                    if (cached != null && cached.length() > 0) {
+                        byte[] b = new byte[(int) cached.length()];
+                        try (java.io.FileInputStream fi = new java.io.FileInputStream(cached)) { int off = 0, n; while (off < b.length && (n = fi.read(b, off, b.length - off)) > 0) off += n; }
+                        final String js0 = "window.__lvHttpDone&&window.__lvHttpDone(" + id + ",200," + JSONObject.quote(new String(b, StandardCharsets.UTF_8)) + ")";
+                        ui.post(() -> web.evaluateJavascript(js0, null));
+                        return;
+                    }
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(15000); c.setReadTimeout(90000);
                     c.setRequestMethod("POST".equalsIgnoreCase(method) ? "POST" : "GET");
@@ -396,6 +410,13 @@ public class MainActivity extends Activity {
                     }
                     txt = new String(bo.toByteArray(), StandardCharsets.UTF_8);
                     c.disconnect();
+                    if (cached != null && st == 200) {
+                        // drop older versions of the same region, then save this one
+                        String base = cached.getName().replaceAll("_v=.*$", "");
+                        File[] old = cached.getParentFile().listFiles();
+                        if (old != null) for (File o : old) if (o.getName().startsWith(base)) o.delete();
+                        try (FileOutputStream fo = new FileOutputStream(cached)) { fo.write(bo.toByteArray()); }
+                    }
                 } catch (Exception e) {
                     st = 0; txt = e.getMessage() == null ? "no connection" : e.getMessage();
                 }

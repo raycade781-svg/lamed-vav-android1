@@ -1062,7 +1062,7 @@ function addCam(n){
   const st = String(t['surveillance:type'] || '').toLowerCase();
   const cat = st === 'alpr' ? 'alpr' : (t.highway === 'speed_camera' || /speed|red_light|traffic_signals/.test(String(t.enforcement || t['surveillance:zone'] || '') + st)) ? 'speed' : st === 'gunshot_detector' ? 'gunshot' : 'cctv';
   const fallback = cat === 'alpr' ? 'ALPR' : cat === 'speed' ? 'Speed camera' : cat === 'gunshot' ? 'Gunshot detector' : 'CCTV camera';
-  const c = {id:n.id, lat:n.lat, lon:n.lon, cat, make:String(t.manufacturer || t.brand || fallback), op:String(t.operator || ''), dirs};
+  const c = {id:n.id, lat:n.lat, lon:n.lon, cat, make:String(t.manufacturer || t.brand || fallback), op:String(t.operator || ''), dirs, src:n.src};
   cams.set(n.id, c);
   const k = cellKey(Math.floor(c.lat*100), Math.floor(c.lon*100));
   if (!camGrid.has(k)) camGrid.set(k, []); camGrid.get(k).push(c);
@@ -1112,6 +1112,27 @@ function loadCamsView(s, w, n, e){            // map moves: only the latest view
   camView = {box:[s, w, n, e]};
   camChain = camChain.then(() => { const b = camView.box; camView = null; return loadCamsNow(...b); }).catch(() => {});
 }
+/* DeFlock (deflock.me) publishes every mapped plate reader as ready-made region files, 20° x 20°
+   each, on a fast CDN. One download covers several states, so this is the main source; the
+   slower Overpass server is the fallback. In the app the files are also kept on the phone. */
+const DEFLOCK = 'https://cdn.deflock.me/regions/';
+let dfIndex = null; const dfDone = new Set();
+async function deflockIndex(){
+  if (dfIndex && dfIndex.expiration_utc * 1000 > Date.now()) return dfIndex;
+  const r = await apiFetch(DEFLOCK + 'index.json'); if (!r.ok) throw new Error('DeFlock ' + r.status);
+  return dfIndex = await r.json();
+}
+async function loadDeflock(s, w, n, e){
+  const ix = await deflockIndex(), sz = ix.tile_size_degrees || 20;
+  for (let la = Math.floor(s / sz) * sz; la <= n; la += sz) for (let lo = Math.floor(w / sz) * sz; lo <= e; lo += sz){
+    const key = `${la}/${lo}`; if (dfDone.has(key)) continue;
+    if (!(ix.regions || []).includes(key)) { dfDone.add(key); continue; }
+    const r = await apiFetch(String(ix.tile_url).replace('{lat}/{lon}', key)); if (!r.ok) throw new Error('DeFlock ' + r.status);
+    const arr = await r.json();
+    for (const a of arr) addCam({id:a.id, lat:a.lat, lon:a.lon, src:'df', tags:Object.assign({'surveillance:type':'ALPR'}, a.tags)});
+    dfDone.add(key);
+  }
+}
 async function loadCamsNow(s, w, n, e){
   // load at least ~6 km around, so driving doesn't need a request every few blocks
   const cy = (s + n) / 2, cx = (w + e) / 2;
@@ -1122,9 +1143,16 @@ async function loadCamsNow(s, w, n, e){
   if (!covered(camBoxes.alpr, s, w, n, e)) {
     try {
       const before = [...cams.values()].filter(c => c.cat === 'alpr').length;
-      const j = await overpass(`[out:json][timeout:60];(node["surveillance:type"="ALPR"]${bb};node["surveillance:type"="alpr"]${bb};node["highway"="speed_camera"]${bb};);out body;`);
-      (j.elements || []).forEach(addCam);
-      camBoxes.alpr.push([s, w, n, e, Date.now()]); drawCams(); saveCams();
+      let viaDeflock = false;
+      try { await loadDeflock(s, w, n, e); viaDeflock = true; } catch(err) { /* fall back to Overpass */ }
+      if (viaDeflock) {
+        // speed cameras aren't in DeFlock; a small extra query, and its failure isn't worth a warning
+        overpass(`[out:json][timeout:30];node["highway"="speed_camera"]${bb};out body;`).then(j => { (j.elements || []).forEach(addCam); drawCams(); }).catch(() => {});
+      } else {
+        const j = await overpass(`[out:json][timeout:60];(node["surveillance:type"="ALPR"]${bb};node["surveillance:type"="alpr"]${bb};node["highway"="speed_camera"]${bb};);out body;`);
+        (j.elements || []).forEach(addCam);
+      }
+      camBoxes.alpr.push([s, w, n, e, Date.now(), viaDeflock ? 'df' : 'op']); drawCams(); saveCams();
       const now = [...cams.values()].filter(c => c.cat === 'alpr').length;
       if (!camAnnounced) { camAnnounced = true; toast(now ? `${now} license plate camera${now === 1 ? '' : 's'} mapped nearby` : 'No license plate cameras mapped nearby yet'); }
       else if (now > before && sheetOpen == null) toast(`${now - before} more plate camera${now - before === 1 ? '' : 's'} loaded`);
@@ -1143,7 +1171,7 @@ async function loadCamsNow(s, w, n, e){
 /* keep what's been loaded on the phone: shows instantly next time and works on a weak signal */
 function saveCams(){
   try {
-    const list = [...cams.values()].slice(-25000).map(c => [c.id, +c.lat.toFixed(6), +c.lon.toFixed(6), c.cat, c.make, c.op, c.dirs]);
+    const list = [...cams.values()].filter(c => c.src !== 'df').slice(-20000).map(c => [c.id, +c.lat.toFixed(6), +c.lon.toFixed(6), c.cat, c.make, c.op, c.dirs]);
     localStorage.setItem('rfnav.cams2', JSON.stringify({v:1, list, boxes:camBoxes}));
   } catch(e){}
 }
@@ -1156,7 +1184,8 @@ function saveCams(){
       if (!camGrid.has(k)) camGrid.set(k, []); camGrid.get(k).push(c);
     }
     const week = Date.now() - 7 * 864e5;          // re-check areas loaded more than a week ago
-    for (const k of ['alpr', 'cctv']) for (const b of (j.boxes && j.boxes[k]) || []) if (b[4] > week) camBoxes[k].push(b);
+    // DeFlock cameras aren't kept here (the app keeps those files itself), so their areas reload each start
+    for (const k of ['alpr', 'cctv']) for (const b of (j.boxes && j.boxes[k]) || []) if (b[4] > week && b[5] !== 'df') camBoxes[k].push(b);
   } catch(e){}
 })();
 function drawCams(){
