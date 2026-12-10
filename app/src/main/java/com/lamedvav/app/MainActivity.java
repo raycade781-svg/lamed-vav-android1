@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
 
     private String mode = "unit";          // what is loaded now: "unit" or "phone"
     private PhoneSensors sensors;
+    private BettyVoice voice;
 
     private WebView web;
     private TextToSpeech tts;
@@ -77,9 +78,7 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private int utteranceCounter = 0;
-    private int speaking = 0;
     private AudioManager audio;
-    private AudioFocusRequest focus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -301,22 +300,11 @@ public class MainActivity extends Activity {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
             audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    .build();
-            // Music dips while a callout plays, then comes back
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) { }
-                @Override public void onDone(String id) { ui.post(() -> release()); }
-                @Override public void onError(String id) { ui.post(() -> release()); }
-                @Override public void onStop(String id, boolean interrupted) { ui.post(() -> release()); }
-            });
             Voice v = pickFemaleVoice();
             if (v != null) tts.setVoice(v);
+            voice = new BettyVoice(this, tts, audio);
             ttsReady = true;
-            for (String[] p : pendingSpeech) speakNow(p[0], Float.parseFloat(p[1]), Float.parseFloat(p[2]));
+            for (String[] p : pendingSpeech) voice.say(p[0], Float.parseFloat(p[1]), Float.parseFloat(p[2]), p[3]);
             pendingSpeech.clear();
         });
     }
@@ -343,27 +331,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void release() {
-        if (speaking > 0) speaking--;
-        if (speaking == 0 && audio != null) audio.abandonAudioFocusRequest(focus);
-    }
-
-    private void speakNow(String text, float rate, float pitch) {
-        if (speaking++ == 0 && audio != null) audio.requestAudioFocus(focus);
-        tts.setSpeechRate(rate);
-        tts.setPitch(pitch);
-        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "lv" + (utteranceCounter++));
-    }
-
     // ---------------------------------------------------------------- JS bridge
 
     /** Called from the page as window.LamedVav.* (see the shim at the top of index.html). */
     private class Bridge {
         @JavascriptInterface
-        public void speak(String text, double rate, double pitch) {
+        public void speak(String text, double rate, double pitch) { speakFx(text, rate, pitch, ""); }
+
+        /** fx: "" plain voice, "betty" cockpit callout, "betty-urgent" callout with attention chime */
+        @JavascriptInterface
+        public void speakFx(String text, double rate, double pitch, String fx) {
             ui.post(() -> {
-                if (!ttsReady) { pendingSpeech.add(new String[]{text, String.valueOf(rate), String.valueOf(pitch)}); return; }
-                speakNow(text, (float) rate, (float) pitch);
+                if (!ttsReady) { pendingSpeech.add(new String[]{text, String.valueOf(rate), String.valueOf(pitch), fx == null ? "" : fx}); return; }
+                voice.say(text, (float) rate, (float) pitch, fx);
             });
         }
 
@@ -371,9 +351,7 @@ public class MainActivity extends Activity {
         public void stop() {
             ui.post(() -> {
                 pendingSpeech.clear();
-                if (ttsReady) tts.stop();
-                speaking = 0;
-                if (audio != null) audio.abandonAudioFocusRequest(focus);
+                if (voice != null) voice.stop();
             });
         }
 
@@ -433,6 +411,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (voice != null) voice.shutdown();
         if (tts != null) tts.shutdown();
         if (sensors != null) sensors.stop();
         if (web != null) web.destroy();

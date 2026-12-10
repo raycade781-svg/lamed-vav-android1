@@ -284,7 +284,7 @@ if (window.LamedVav) {
   Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{
     speaking:false, pending:false, paused:false, onvoiceschanged:null,
     getVoices(){ return [{name:'Android female', lang:'en-US', default:true}]; },
-    speak(u){ LamedVav.speak(String(u.text), +u.rate || 1, +u.pitch || 1); },
+    speak(u){ if (LamedVav.speakFx) LamedVav.speakFx(String(u.text), +u.rate || 1, +u.pitch || 1, u._fx || ''); else LamedVav.speak(String(u.text), +u.rate || 1, +u.pitch || 1); },
     cancel(){ LamedVav.stop(); }, pause(){}, resume(){}
   }});
 }
@@ -1283,7 +1283,7 @@ function speak(text, opts){
   if (!('speechSynthesis' in window)) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
-    if (opts && opts.betty && S.betty){ u.voice = bettyVoice || pickVoice(); u.rate = 1.2; u.pitch = 1.15; }
+    if (opts && opts.betty && S.betty){ u.voice = bettyVoice || pickVoice(); u.rate = 1.2; u.pitch = 1.15; u._fx = opts.interrupt ? 'betty-urgent' : 'betty'; }
     else u.rate = 1.05;
     if (opts && opts.interrupt) speechSynthesis.cancel();
     speechSynthesis.speak(u);
@@ -1569,7 +1569,7 @@ const FIELDS = [
   ['showCams','Show license plate cameras (ALPR)','check','Crowd-mapped locations from OpenStreetMap / DeFlock'],
   ['camAlertFt','Camera alert range','range',null,'How close a camera gets before it is called out'],
   ['camVoice','Camera voice mode','select',['callouts','avoid','off'],'Callouts: clock position and distance. Avoid: which way to head'],
-  ['betty','Cockpit-style voice (fast, female)','check'],
+  ['betty','Bitching Betty voice','check','Cockpit-style female callouts. In the Android app they sound like an aircraft intercom, with a warning chime before urgent ones'],
   ['flockAlerts','"Flocked" alerts','check','Warns when you pass in front of a camera'],
   ['radarVoice','Radar detector callouts','check','Valentine One Gen2 alerts: band, direction and strength'],
   ['discovery','Discovery mode','check','Maps every camera type and every device the detector hears'],
