@@ -5,23 +5,15 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: DeFlock region files
+      - name: Browser access (CORS) from a github.io page
         shell: bash
         run: |
-          curl -s -m 30 -w "\nHTTP %{http_code} %{size_download}B\n" -A "LamedVav-Android/1.1" https://cdn.deflock.me/regions/index.json -o idx.json
-          python3 - <<'P'
-          import json, urllib.request
-          j=json.load(open('idx.json'))
-          print({k:(v if k!='regions' else f'{len(v)} regions, e.g. {v[:5]}') for k,v in j.items()})
-          lat,lon=41.88,-87.65; s=j['tile_size_degrees']
-          import math
-          key=f"{math.floor(lat/s)*s}/{math.floor(lon/s)*s}"
-          print('key', key, 'in regions', key in j['regions'])
-          url=j['tile_url'].replace('{lat}/{lon}', key)
-          if not url.startswith('http'): url='https://cdn.deflock.me/regions/'+url.lstrip('/')
-          print('url', url)
-          r=urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent':'LamedVav-Android/1.1'}), timeout=30)
-          print('headers', dict(r.headers))
-          d=json.loads(r.read()); print('type', type(d).__name__, 'len', len(d))
-          print(json.dumps(d[:2] if isinstance(d,list) else d, indent=1)[:1500])
-          P
+          O="Origin: https://raycade781-svg.github.io"
+          chk(){ echo "=== $1"; curl -s -m 60 -o /dev/null -D - -H "$O" "${@:2}" "$1" | grep -iE "^HTTP|access-control-allow-origin" ; }
+          chk https://cdn.deflock.me/regions/index.json
+          chk "https://cdn.deflock.me/regions/40/-100.json" -r 0-100
+          chk https://overpass-api.de/api/interpreter --data-urlencode 'data=[out:json];node(1);out;'
+          chk https://overpass.private.coffee/api/interpreter --data-urlencode 'data=[out:json];node(1);out;'
+          chk "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=Chicago"
+          chk "https://router.project-osrm.org/route/v1/driving/-87.65,41.88;-87.63,41.89?overview=false"
+          chk "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/10/380/262"
