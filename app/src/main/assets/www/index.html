@@ -34,7 +34,7 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
 #banner.warn{background:var(--warn);color:#2a1a00}
 #banner.bad{background:var(--bad);color:#fff}
 /* right buttons */
-#fabs{position:fixed;right:10px;width:116px;top:calc(env(safe-area-inset-top,0px) + 150px);bottom:190px;display:flex;flex-direction:column;flex-wrap:wrap-reverse;align-content:flex-start;justify-content:flex-start;gap:18px 12px;z-index:1000}
+#fabs{position:fixed;right:10px;width:116px;top:calc(env(safe-area-inset-top,0px) + 160px);bottom:190px;display:flex;flex-direction:column;flex-wrap:wrap-reverse;align-content:flex-start;justify-content:flex-start;gap:18px 12px;z-index:1000}
 #fabs button{position:relative;width:52px;height:52px;padding:0;border-radius:50%;background:var(--panel);box-shadow:0 4px 14px #0007;display:grid;place-items:center}
 #fabs svg{width:24px;height:24px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* bottom dock */
@@ -85,6 +85,44 @@ input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:
 .ev .tm{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px}
 .ev .fl{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:#ff4d4d;color:#fff}
 .ev .ps{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--ink)}
+/* Google Maps-style search */
+#gbar{display:grid;gap:8px;pointer-events:none}
+#gbar>*{pointer-events:auto}
+#gbarBtn{display:flex;align-items:center;gap:12px;height:50px;border-radius:25px;background:var(--panel);border:1px solid var(--line);padding:0 18px;color:var(--mute);font-size:17px;box-shadow:0 4px 18px #0009;text-align:left;width:100%}
+#gbarBtn svg,#gsearch svg,#place svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#gbarBtn svg{color:var(--ink)}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;height:36px;min-height:0;border-radius:18px;padding:0 14px;background:var(--panel);border:1px solid var(--line);font-size:14px;box-shadow:0 2px 10px #0007;white-space:nowrap}
+.chips button.on{background:var(--accent);color:#04121c;border-color:var(--accent)}
+#top:has(#nav.show) #gbar,body.lv-edit #gbar{display:none}
+#gsearch{position:fixed;inset:0;z-index:2500;background:var(--bg);display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0)}
+#gsearch.open{display:flex}
+.gs-top{display:flex;align-items:center;gap:4px;margin:10px 10px 6px;height:52px;border-radius:26px;background:var(--panel);border:1px solid var(--line);padding:0 6px}
+.gs-top button{background:none;border:0;min-height:0;height:44px;width:44px;padding:0;display:grid;place-items:center;color:var(--ink)}
+.gs-top input{flex:1;background:none;border:0;outline:none;color:var(--ink);font-size:17px;height:44px;padding:0 4px}
+.gs-top input::-webkit-search-cancel-button{display:none}
+#gsChips{padding:2px 10px 8px}
+#gsList{flex:1;overflow:auto;padding:0 0 calc(20px + env(safe-area-inset-bottom,0))}
+.gs-h{color:var(--mute);font-size:13px;font-weight:600;padding:14px 18px 6px;text-transform:uppercase;letter-spacing:.04em}
+.gs-row{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px;min-height:60px;color:var(--ink)}
+.gs-row .ic{width:36px;height:36px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:17px}
+.gs-row .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-row .s{color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-row .d{color:var(--mute);font-size:13px;text-align:right}
+.gs-row .x{background:none;border:0;min-height:0;padding:6px;color:var(--mute)}
+.gs-row b.m{color:var(--accent)}
+.gs-note{color:var(--mute);padding:18px;text-align:center}
+#place{position:fixed;left:0;right:0;bottom:0;max-width:760px;margin:0 auto;z-index:1900;background:var(--panel);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0));box-shadow:0 -8px 30px #000a;transform:translateY(110%);transition:transform .22s ease}
+#place.open{transform:none}
+#plClose{position:absolute;right:10px;top:10px;background:var(--panel2);border:0;border-radius:50%;width:36px;height:36px;min-height:0;padding:0;display:grid;place-items:center}
+#plName{font-size:22px;font-weight:700;padding-right:44px}
+#plKind{color:var(--mute);font-size:14px;margin-top:2px}
+#plSub{margin-top:6px;font-size:15px}
+#plMeta{margin-top:6px;color:var(--good);font-weight:600;min-height:20px}
+.plBtns{display:flex;gap:8px;margin-top:14px;overflow-x:auto}
+.plBtns button{display:flex;align-items:center;gap:8px;border-radius:22px;height:44px;min-height:0;padding:0 16px;flex:none}
+.plBtns svg{width:18px!important;height:18px!important}
 /* map sheet */
 .styles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .styles button{height:auto;padding:0;overflow:hidden;border-radius:12px;display:grid;text-align:center}
@@ -132,7 +170,7 @@ body.lv-edit #lvBar{display:grid}
 html.phone #freqCard,html.phone #rose,html.phone #targetsBtn,html.phone #pKr,html.phone #pRad,html.phone #pSim,html.phone #live{display:none!important}
 html.phone #dock{grid-template-columns:1fr}
 html.noscan #pDet{display:none!important}
-@media (max-width:560px){#fabs{bottom:300px;top:calc(env(safe-area-inset-top,0px) + 130px)}#dock{grid-template-columns:minmax(0,1fr) 84px}#rose{width:84px;height:84px}#liveCard{grid-column:1/-1;order:3}#navDist{font-size:24px}#navArrow{width:52px;height:52px}#nav{grid-template-columns:56px 1fr auto}}
+@media (max-width:560px){#fabs{bottom:300px;top:calc(env(safe-area-inset-top,0px) + 150px)}#dock{grid-template-columns:minmax(0,1fr) 84px}#rose{width:84px;height:84px}#liveCard{grid-column:1/-1;order:3}#navDist{font-size:24px}#navArrow{width:52px;height:52px}#nav{grid-template-columns:56px 1fr auto}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -140,6 +178,10 @@ html.noscan #pDet{display:none!important}
 <div id="map"></div>
 
 <div id="top">
+  <div id="gbar">
+    <button id="gbarBtn" aria-label="Search here"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search here</span></button>
+    <div class="chips" id="gChips" aria-label="Search nearby"></div>
+  </div>
   <div id="nav">
     <svg id="navArrow" viewBox="-32 -32 64 64"><g id="navArrowG"><path d="M0 -26 L16 -6 L6 -6 L6 24 L-6 24 L-6 -6 L-16 -6 Z" fill="#fff"/></g></svg>
     <div><div id="navDist">--</div><div id="navText">Starting route</div><div id="navEta"></div></div>
@@ -274,6 +316,27 @@ html.noscan #pDet{display:none!important}
   <div id="dsBody" class="list"></div>
 </section>
 
+<div id="gsearch" role="dialog" aria-label="Search">
+  <div class="gs-top">
+    <button id="gsBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <input id="gsIn" type="search" placeholder="Search here" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <button id="gsClear" aria-label="Clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="chips" id="gsChips"></div>
+  <div id="gsList"></div>
+</div>
+<div id="place" role="dialog" aria-label="Place">
+  <button id="plClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div id="plName"></div>
+  <div id="plKind"></div>
+  <div id="plSub"></div>
+  <div id="plMeta"></div>
+  <div class="plBtns">
+    <button id="plDir" class="on"><svg viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/><path d="M9.5 13v-2.5h5M12.5 8l2 2.5-2 2.5"/></svg>Directions</button>
+    <button id="plSave"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Save</button>
+    <button id="plShare"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/></svg>Share</button>
+  </div>
+</div>
 <div id="toast"></div>
 <div id="lvBar"><b>Customize screen</b><span>Drag to move. Tap to hide or show.</span><div class="row"><button id="lvReset">Reset</button><button id="lvDone" class="on">Done</button></div></div>
 
@@ -390,12 +453,12 @@ const DEF = {units:'imperial', relative:true, offset:0, minConf:5, windowMin:15,
   osrm:'https://router.project-osrm.org', avoid:true,
   showCams:true, avoidCams:true, camMin:4, camAlertFt:1000, camVoice:'callouts', flockAlerts:true, betty:true, discovery:false, callAll:false, radarVoice:true,
   chimes:{cam:'bell', flocked:'klaxon', device:'sonar', radar:'radarBeep', ka:'siren', laser:'laserAlarm', start:'none'}, chimeVol:0.8,
-  mapStyle:'', relief:false, view:'follow', icon:'arrow', iconColor:'#3fb6ff', iconSize:40, hide:{}, layout:{},
+  mapStyle:'', relief:false, view:'follow', icon:'arrow', iconColor:'#3fb6ff', iconSize:40, hide:{searchBtn:true}, layout:{},
   scanMode:'channels', rangeFrom:462.5500, rangeTo:462.7250, rangeStep:12.5, fastDwell:1.5, overpass:'https://overpass-api.de/api/interpreter'};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('rfnav.settings.v1')||'{}')); } catch(e){}
 if (!S.mapStyle) S.mapStyle = S.dark ? 'dark' : 'street';
-S.hide = S.hide || {}; S.layout = S.layout || {}; S.chimes = Object.assign({}, DEF.chimes, S.chimes || {}); if (S.view === 'overview') S.view = 'follow';
+S.hide = S.hide || {searchBtn:true}; S.layout = S.layout || {}; S.chimes = Object.assign({}, DEF.chimes, S.chimes || {}); if (S.view === 'overview') S.view = 'follow';
 const saveS = () => { try { localStorage.setItem('rfnav.settings.v1', JSON.stringify(S)); } catch(e){} };
 let zonesManual = [], custom = [], scanSel = ['FRS/GMRS'];
 try { zonesManual = JSON.parse(localStorage.getItem('rfnav.zones')||'[]'); custom = JSON.parse(localStorage.getItem('rfnav.custom')||'[]'); scanSel = JSON.parse(localStorage.getItem('rfnav.scan')||'["FRS/GMRS"]'); } catch(e){}
@@ -1559,7 +1622,6 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheet);
 $('freqBtn').onclick = () => openSheet('tuneSheet');
 $('targetsBtn').onclick = () => openSheet('tgtSheet');
 $('setBtn').onclick = () => openSheet('setSheet');
-$('searchBtn').onclick = () => openSheet('searchSheet');
 $('mapBtn').onclick = () => openSheet('mapSheet');
 
 /* ------------------------------------------------------------ map views + your icon */
@@ -1613,7 +1675,7 @@ $('iconSizeIn').oninput = () => { S.iconSize = +$('iconSizeIn').value; saveS(); 
 $('layoutBtn').onclick = () => { closeSheet(); layoutEdit(true); };
 
 /* ------------------------------------------------------------ move or hide anything on screen */
-const LAYOUT_ITEMS = [['nav','Navigation card'],['banner','Alert banner'],['driveStrip','Drive summary'],
+const LAYOUT_ITEMS = [['gbar','Search bar'],['nav','Navigation card'],['banner','Alert banner'],['driveStrip','Drive summary'],
   ['searchBtn','Search button'],['followBtn','Recenter button'],['mapBtn','Map button'],['targetsBtn','Transmitters button'],['teamBtn','Team button'],
   ['camBtn','Cameras button'],['discBtn','Discovery button'],['driveBtn','Drive button'],['camVoiceBtn','Voice mode button'],['setBtn','Settings button'],
   ['freqCard','Frequency panel'],['rose','Compass'],['liveCard','Live status']];
@@ -1674,6 +1736,8 @@ addEventListener('resize', () => {
 /* Android back button (called by the app): close what's open before leaving */
 window.lvBack = () => {
   if (lvEditing) { layoutEdit(false); return true; }
+  if ($('gsearch').classList.contains('open')) { closeSearch(); return true; }
+  if ($('place').classList.contains('open')) { $('plClose').click(); return true; }
   if (sheetOpen) { closeSheet(); return true; }
   return false;
 };
@@ -1834,7 +1898,178 @@ function renderSettings(){
   rs.onclick = () => { S.layout = {}; S.hide = {}; saveS(); applyLayout(); renderSettings(); toast('Back to the standard layout'); }; f.append(rs);
 }
 
-/* search */
+/* ------------------------------------------------------------ search, Google Maps style
+   Suggestions as you type and nearby categories come from Photon (photon.komoot.io, OpenStreetMap
+   data, built for search-as-you-type). Requests wait until you pause typing, to be fair to the free
+   server. Nominatim is the fallback for a full search. */
+const PHOTON = 'https://photon.komoot.io/api/';
+const CATS = [['gas','⛽','Gas','amenity:fuel','gas station'],['food','🍴','Restaurants','amenity:restaurant','restaurant'],
+  ['fast','🍔','Fast food','amenity:fast_food','fast food'],['coffee','☕','Coffee','amenity:cafe','cafe'],
+  ['grocery','🛒','Groceries','shop:supermarket','supermarket'],['parking','🅿️','Parking','amenity:parking','parking'],
+  ['hotel','🏨','Hotels','tourism:hotel','hotel'],['ev','⚡','EV charging','amenity:charging_station','charging station'],
+  ['wc','🚻','Restrooms','amenity:toilets','toilets'],['rx','💊','Pharmacy','amenity:pharmacy','pharmacy'],
+  ['atm','🏧','ATMs','amenity:atm','atm'],['auto','🔧','Auto repair','shop:car_repair','car repair']];
+const KIND_ICON = {fuel:'⛽', restaurant:'🍴', fast_food:'🍔', cafe:'☕', supermarket:'🛒', parking:'🅿️', hotel:'🏨', motel:'🏨',
+  charging_station:'⚡', toilets:'🚻', pharmacy:'💊', atm:'🏧', car_repair:'🔧', city:'🏙️', town:'🏘️', village:'🏘️',
+  house:'🏠', residential:'🛣️', primary:'🛣️', secondary:'🛣️', school:'🏫', hospital:'🏥', park:'🌳', bar:'🍺', pub:'🍺'};
+let recent = [], places = {home:null, work:null, saved:[]};
+try { recent = JSON.parse(localStorage.getItem('rfnav.recent') || '[]'); places = Object.assign(places, JSON.parse(localStorage.getItem('rfnav.places') || '{}')); } catch(e){}
+let gsSeq = 0, gsTimer = null, gsPickFor = null, gsCat = null, placeCur = null;
+const searchLayer = L.layerGroup().addTo(map);
+const here = () => (pos && pos.lat != null) ? {lat:pos.lat, lon:pos.lon} : (car ? {lat:car.getLatLng().lat, lon:car.getLatLng().lng} : {lat:map.getCenter().lat, lon:map.getCenter().lng});
+const esc_ = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fromPhoton(f){
+  const p = f.properties || {}, [lon, lat] = f.geometry.coordinates;
+  const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+  const name = p.name || street || p.city || 'Place';
+  const sub = [p.name ? street : '', p.city || p.town || p.village || p.district, p.state].filter(Boolean).join(', ');
+  const kindWord = String(p.osm_value || p.type || '').replace(/_/g, ' ');
+  return {name, sub, lat, lon, kind:p.osm_value || p.type || '', kindLabel:kindWord ? kindWord[0].toUpperCase() + kindWord.slice(1) : ''};
+}
+async function photon(q, extra){
+  const h = here();
+  let url = `${PHOTON}?q=${encodeURIComponent(q)}&limit=${(extra && extra.limit) || 8}&lang=en&lat=${h.lat.toFixed(5)}&lon=${h.lon.toFixed(5)}`;
+  if (extra && extra.tag) url += `&osm_tag=${encodeURIComponent(extra.tag)}`;
+  if (extra && extra.bbox) url += `&bbox=${extra.bbox.map(v => v.toFixed(4)).join(',')}`;
+  const r = await apiFetch(url); if (!r.ok) throw new Error('search ' + r.status);
+  return ((await r.json()).features || []).map(fromPhoton);
+}
+async function nominatim(q){
+  const h = here();
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&q=${encodeURIComponent(q)}&viewbox=${h.lon-0.5},${h.lat+0.5},${h.lon+0.5},${h.lat-0.5}`;
+  const j = await (await apiFetch(url, {headers:{'Accept-Language':'en'}})).json();
+  return j.map(r => { const parts = r.display_name.split(', '); return {name:parts[0], sub:parts.slice(1, 4).join(', '), lat:+r.lat, lon:+r.lon, kind:r.type || '', kindLabel:''}; });
+}
+function distTxt(p){ const h = here(); return fmtDist(dist(h, p)); }
+function row(icon, title, sub, right, onclick, onremove){
+  const b = document.createElement('button'); b.className = 'gs-row'; b.type = 'button';
+  b.innerHTML = `<span class="ic">${icon}</span><span><div class="t">${title}</div>${sub ? `<div class="s">${sub}</div>` : ''}</span><span class="d">${right || ''}</span>`;
+  b.onclick = onclick;
+  if (onremove){ const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.setAttribute('role', 'button'); x.setAttribute('aria-label', 'Remove');
+    x.onclick = e => { e.stopPropagation(); onremove(); }; b.querySelector('.d').append(x); }
+  return b;
+}
+function chipsInto(el, onPick){
+  el.innerHTML = '';
+  for (const c of CATS){ const b = document.createElement('button'); b.type = 'button'; b.textContent = `${c[1]} ${c[2]}`; b.className = gsCat === c[0] ? 'on' : ''; b.onclick = () => onPick(c); el.append(b); }
+}
+chipsInto($('gChips'), c => { openSearch(); searchCategory(c); });
+function openSearch(pickFor){
+  gsPickFor = pickFor || null; gsCat = null;
+  $('gsearch').classList.add('open'); $('gsIn').value = ''; $('gsIn').placeholder = pickFor ? `Search for your ${pickFor} address` : 'Search here';
+  chipsInto($('gsChips'), searchCategory); renderHome();
+  setTimeout(() => $('gsIn').focus(), 60);
+}
+function closeSearch(){ $('gsearch').classList.remove('open'); $('gsIn').blur(); gsPickFor = null; }
+function renderHome(){
+  const L_ = $('gsList'); L_.innerHTML = '';
+  for (const k of ['home', 'work']){
+    const p = places[k];
+    L_.append(row(k === 'home' ? '🏠' : '💼', k === 'home' ? 'Home' : 'Work', p ? esc_(p.sub || p.name) : 'Set location', p ? distTxt(p) : '',
+      () => p ? choose(p) : openSearch(k), p ? () => { places[k] = null; saveL('rfnav.places', places); renderHome(); } : null));
+  }
+  if (places.saved.length){ L_.insertAdjacentHTML('beforeend', '<div class="gs-h">Saved</div>');
+    places.saved.forEach((p, i) => L_.append(row('★', esc_(p.name), esc_(p.sub), distTxt(p), () => choose(p), () => { places.saved.splice(i, 1); saveL('rfnav.places', places); renderHome(); }))); }
+  if (recent.length){ L_.insertAdjacentHTML('beforeend', '<div class="gs-h">Recent</div>');
+    recent.forEach((p, i) => L_.append(row('🕘', esc_(p.name), esc_(p.sub), distTxt(p), () => choose(p), () => { recent.splice(i, 1); saveL('rfnav.recent', recent); renderHome(); }))); }
+  if (!recent.length && !places.saved.length) L_.insertAdjacentHTML('beforeend', '<div class="gs-note">Search for a place or address, or tap a category above.</div>');
+}
+function showResults(list, q, note){
+  const L_ = $('gsList'); L_.innerHTML = '';
+  if (note) L_.insertAdjacentHTML('beforeend', `<div class="gs-note">${note}</div>`);
+  const re = q ? new RegExp('(' + q.trim().split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig') : null;
+  for (const p of list){
+    const t = esc_(p.name), title = re ? t.replace(re, '<b class="m">$1</b>') : t;
+    L_.append(row(KIND_ICON[p.kind] || '📍', title, esc_([p.kindLabel, p.sub].filter(Boolean).join(' · ')), distTxt(p), () => choose(p)));
+  }
+}
+async function suggest(){
+  const q = $('gsIn').value.trim(), seq = ++gsSeq; gsCat = null; chipsInto($('gsChips'), searchCategory);
+  if (q.length < 2) { renderHome(); return; }
+  try { const list = await photon(q); if (seq === gsSeq) showResults(list, q, list.length ? '' : 'No suggestions. Press search for a full search.'); } catch(e){ if (seq === gsSeq) showResults([], q, 'Suggestions unavailable. Press search.'); }
+}
+$('gsIn').addEventListener('input', () => { clearTimeout(gsTimer); gsTimer = setTimeout(suggest, 350); });
+$('gsIn').addEventListener('keydown', async e => {
+  if (e.key !== 'Enter') return; e.preventDefault(); clearTimeout(gsTimer);
+  const q = $('gsIn').value.trim(); if (!q) return; const seq = ++gsSeq;
+  $('gsList').innerHTML = '<div class="gs-note">Searching…</div>';
+  let list = []; try { list = await photon(q, {limit:15}); } catch(e){}
+  if (!list.length) try { list = await nominatim(q); } catch(e){}
+  if (seq === gsSeq) showResults(list, q, list.length ? '' : 'No results. Check the spelling, or try a nearby town.');
+});
+$('gsClear').onclick = () => { $('gsIn').value = ''; gsSeq++; renderHome(); $('gsIn').focus(); };
+$('gsBack').onclick = closeSearch;
+$('gbarBtn').onclick = () => openSearch();
+$('searchBtn').onclick = () => openSearch();
+async function searchCategory(c){
+  gsCat = c[0]; chipsInto($('gsChips'), searchCategory); $('gsIn').value = c[2]; const seq = ++gsSeq;
+  $('gsList').innerHTML = `<div class="gs-note">Finding ${c[2].toLowerCase()} nearby…</div>`;
+  const h = here(); let list = [];
+  for (const span of [0.08, 0.25]){        // about 5 miles, then about 15
+    try { list = await photon(c[4], {tag:c[3], limit:25, bbox:[h.lon - span*1.3, h.lat - span, h.lon + span*1.3, h.lat + span]}); } catch(e){ list = []; }
+    if (list.length >= 3) break;
+  }
+  list.sort((a, b) => dist(h, a) - dist(h, b));
+  if (seq !== gsSeq) return;
+  showResults(list, '', list.length ? '' : `No ${c[2].toLowerCase()} found nearby.`);
+  if (list.length){
+    const mb = document.createElement('button'); mb.className = 'gs-row'; mb.innerHTML = '<span class="ic">🗺️</span><span><div class="t">Show on map</div></span><span></span>';
+    mb.onclick = () => { closeSearch(); pinResults(list); }; $('gsList').prepend(mb);
+  }
+}
+function pinResults(list){
+  searchLayer.clearLayers();
+  for (const p of list){
+    const m = L.circleMarker([p.lat, p.lon], {radius:9, color:'#fff', weight:2, fillColor:'#ea4335', fillOpacity:1}).addTo(searchLayer);
+    m.bindTooltip(p.name); m.on('click', () => showPlace(p));
+  }
+  follow = false; $('followBtn').classList.remove('on');
+  map.fitBounds(list.map(p => [p.lat, p.lon]).concat(car ? [[car.getLatLng().lat, car.getLatLng().lng]] : []), {padding:[60, 60]});
+}
+function choose(p){
+  if (gsPickFor){ places[gsPickFor] = {name:p.name, sub:p.sub, lat:p.lat, lon:p.lon}; saveL('rfnav.places', places);
+    toast(`${gsPickFor === 'home' ? 'Home' : 'Work'} saved`); const k = gsPickFor; gsPickFor = null; openSearch(); return; }
+  recent = [ {name:p.name, sub:p.sub, lat:p.lat, lon:p.lon, kind:p.kind, kindLabel:p.kindLabel}, ...recent.filter(r => Math.abs(r.lat - p.lat) > 1e-5 || Math.abs(r.lon - p.lon) > 1e-5) ].slice(0, 15);
+  saveL('rfnav.recent', recent);
+  closeSearch(); showPlace(p);
+}
+async function showPlace(p){
+  placeCur = p;
+  searchLayer.eachLayer(l => { if (l._lvSel) l.remove(); });
+  const sel = L.circleMarker([p.lat, p.lon], {radius:11, color:'#fff', weight:3, fillColor:'#ea4335', fillOpacity:1}).addTo(searchLayer); sel._lvSel = true;
+  follow = false; $('followBtn').classList.remove('on'); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15));
+  $('plName').textContent = p.name; $('plKind').textContent = p.kindLabel || ''; $('plSub').textContent = p.sub || '';
+  $('plMeta').textContent = distTxt(p) + ' away';
+  $('place').classList.add('open');
+  try {   // drive time, like Google's "12 min" under the name
+    const h = here(); const r = await apiFetch(`${S.osrm}/route/v1/driving/${h.lon},${h.lat};${p.lon},${p.lat}?overview=false`);
+    const j = await r.json(); const rt = j.routes && j.routes[0];
+    if (rt && placeCur === p) $('plMeta').textContent = `🚗 ${Math.max(1, Math.round(rt.duration / 60))} min · ${fmtDist(rt.distance)}`;
+  } catch(e){}
+}
+function closePlace(){ $('place').classList.remove('open'); placeCur = null; searchLayer.eachLayer(l => { if (l._lvSel) l.remove(); }); }
+$('plClose').onclick = () => { closePlace(); searchLayer.clearLayers(); };
+$('plDir').onclick = () => { const p = placeCur; if (!p) return; closePlace(); searchLayer.clearLayers(); setDest({lat:p.lat, lon:p.lon}, p.name); };
+$('plSave').onclick = () => {
+  const p = placeCur; if (!p) return;
+  const box = document.createElement('div'); box.className = 'plBtns';
+  for (const [k, label] of [['home','🏠 Home'], ['work','💼 Work'], ['saved','★ Saved places']]){
+    const b = document.createElement('button'); b.textContent = label;
+    b.onclick = () => { const v = {name:p.name, sub:p.sub, lat:p.lat, lon:p.lon};
+      if (k === 'saved') places.saved = [v, ...places.saved.filter(x => x.name !== v.name)].slice(0, 50); else places[k] = v;
+      saveL('rfnav.places', places); toast(`Saved to ${label.slice(2)}`); box.remove(); };
+    box.append(b);
+  }
+  $('place').append(box);
+};
+$('plShare').onclick = async () => {
+  const p = placeCur; if (!p) return;
+  const url = `https://www.openstreetmap.org/?mlat=${p.lat.toFixed(6)}&mlon=${p.lon.toFixed(6)}#map=17/${p.lat.toFixed(6)}/${p.lon.toFixed(6)}`;
+  try { if (navigator.share) { await navigator.share({title:p.name, text:p.name, url}); return; } } catch(e){ return; }
+  try { await navigator.clipboard.writeText(`${p.name} ${url}`); toast('Link copied'); } catch(e){ toast(url); }
+};
+
+/* old search sheet */
 $('searchForm').onsubmit = async e => {
   e.preventDefault();
   const q = $('searchIn').value.trim(); if (!q) return;
