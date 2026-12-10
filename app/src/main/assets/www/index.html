@@ -1160,7 +1160,9 @@ async function loadCamsNow(s, w, n, e){
   let ok = true;
   if (!covered(camBoxes.alpr, s, w, n, e)) {
     try {
-      const before = [...cams.values()].filter(c => c.cat === 'alpr').length;
+      // count what's near you (within ~15 km), not the whole region file
+      const near = () => [...cams.values()].filter(c => c.cat === 'alpr' && Math.abs(c.lat - cy) < 0.14 && Math.abs(c.lon - cx) < 0.18).length;
+      const before = near();
       let viaDeflock = false;
       try { await loadCamList(s, w, n, e); viaDeflock = true; } catch(err) { /* fall back to Overpass */ }
       if (viaDeflock) {
@@ -1171,8 +1173,8 @@ async function loadCamsNow(s, w, n, e){
         (j.elements || []).forEach(addCam);
       }
       camBoxes.alpr.push([s, w, n, e, Date.now(), viaDeflock ? 'df' : 'op']); drawCams(); saveCams();
-      const now = [...cams.values()].filter(c => c.cat === 'alpr').length;
-      if (!camAnnounced) { camAnnounced = true; toast(now ? `${now} license plate camera${now === 1 ? '' : 's'} mapped nearby` : 'No license plate cameras mapped nearby yet'); }
+      const now = near();
+      if (!camAnnounced) { camAnnounced = true; toast(now ? `${now} license plate camera${now === 1 ? '' : 's'} within about 10 miles` : 'No license plate cameras mapped near you yet'); }
       else if (now > before && sheetOpen == null) toast(`${now - before} more plate camera${now - before === 1 ? '' : 's'} loaded`);
     } catch(err) { ok = false; toast('Camera data failed to load: ' + err.message); }
   }

@@ -2,6 +2,16 @@
 
 An Android app (Android 8.0 and newer) that runs Lamed Vav full screen on your phone.
 
+## iPhone
+
+Open **https://raycade781-svg.github.io/lamed-vav-android1/** in Safari, tap **Share → Add to Home Screen**, then open Lamed Vav from its icon. It runs full screen like an app: maps and views, search and turn-by-turn, plate-camera callouts and avoidance, warning sounds, drive log and friends. Tap the screen once after opening so iOS lets it make sound. Keep it on screen while driving.
+
+Not on iPhone: Bluetooth/Wi-Fi device detection (Apple doesn't allow it for web apps), and team/friends hubs that use plain http:// addresses.
+
+## Camera list
+
+A GitHub job (`.github/workflows/web.yml`) rebuilds the list of every plate camera mapped on OpenStreetMap once a day and publishes it with the web app. Data © OpenStreetMap contributors, ODbL.
+
 ## Two ways to run
 
 - **Phone only (no wiring):** maps, Satellite/Terrain views, search and turn-by-turn, license-plate camera callouts and avoidance, drive log, team and friends all run on the phone. It uses the phone's GPS, and listens with the phone's Bluetooth and Wi-Fi for Flock-style devices. Radio direction-finding (KrakenSDR) and the Valentine One need the unit, so those are hidden.
