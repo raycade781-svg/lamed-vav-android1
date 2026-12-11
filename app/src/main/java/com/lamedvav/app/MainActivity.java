@@ -382,7 +382,8 @@ public class MainActivity extends Activity {
                 int st = 0; String txt;
                 // plate-camera region files are big (a few MB) and versioned (?v=...): keep them on the phone
                 File cached = null;
-                if (url != null && url.contains(".github.io/") && url.contains("/cams/") && !url.contains("index.json")) {
+                if (url != null && url.contains("/cams/") && !url.contains("index.json")
+                        && (url.contains(".github.io/") || url.contains("raw.githubusercontent.com/") || url.contains("cdn.jsdelivr.net/"))) {
                     File dir = new File(getFilesDir(), "cams");
                     dir.mkdirs();
                     cached = new File(dir, url.substring(url.indexOf("/cams/") + 6).replaceAll("[^A-Za-z0-9.=-]", "_"));

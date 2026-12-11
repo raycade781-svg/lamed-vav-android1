@@ -1195,12 +1195,23 @@ function loadCamsView(s, w, n, e){            // map moves: only the latest view
    job and published as 20° x 20° region files. One download covers several states, so this is the main
    source; the slower Overpass server is the fallback. In the Android app the files are kept on the phone.
    (Data (c) OpenStreetMap contributors, ODbL.) */
-const CAM_LIST = window.LV_CAM_MIRROR || 'https://raycade781-svg.github.io/lamed-vav-android1/cams/';
-let camIndex = null, camIndexAt = 0; const camListDone = new Set();
+// the same files, three ways: the project's web page (if GitHub Pages is on), straight from the repo, and a CDN mirror
+const CAM_LISTS = [...(window.LV_CAM_MIRROR ? [window.LV_CAM_MIRROR] : []),
+  'https://raycade781-svg.github.io/lamed-vav-android1/cams/',
+  'https://raw.githubusercontent.com/raycade781-svg/lamed-vav-android1/gh-pages/cams/',
+  'https://cdn.jsdelivr.net/gh/raycade781-svg/lamed-vav-android1@gh-pages/cams/'];
+let CAM_LIST = CAM_LISTS[0], camIndex = null, camIndexAt = 0; const camListDone = new Set();
 async function camListIndex(){
   if (camIndex && Date.now() - camIndexAt < 6 * 3600e3) return camIndex;
-  const r = await apiFetch(CAM_LIST + 'index.json?t=' + Math.floor(Date.now() / 3600e3)); if (!r.ok) throw new Error('camera list ' + r.status);
-  camIndex = await r.json(); camIndexAt = Date.now(); return camIndex;
+  let last = null;
+  for (const base of CAM_LISTS){
+    try {
+      const r = await apiFetch(base + 'index.json?t=' + Math.floor(Date.now() / 3600e3));
+      if (!r.ok) { last = new Error('camera list ' + r.status); continue; }
+      camIndex = await r.json(); camIndexAt = Date.now(); CAM_LIST = base; return camIndex;
+    } catch(e) { last = e; }
+  }
+  throw last || new Error('camera list unavailable');
 }
 async function loadCamList(s, w, n, e){
   const ix = await camListIndex(), sz = ix.tile || 20;
@@ -1239,7 +1250,7 @@ async function loadCamsNow(s, w, n, e){
       const now = near();
       if (!camAnnounced) { camAnnounced = true; toast(now ? `${now} license plate camera${now === 1 ? '' : 's'} within about 10 miles` : 'No license plate cameras mapped near you yet'); }
       else if (now > before && sheetOpen == null) toast(`${now - before} more plate camera${now - before === 1 ? '' : 's'} loaded`);
-    } catch(err) { ok = false; toast('Camera data failed to load: ' + err.message); }
+    } catch(err) { ok = false; toast('Couldn\'t load cameras (' + err.message + '). Will retry shortly.'); camAnnounced = false; }
   }
   // every other camera (CCTV etc.) is only shown in Discovery mode, and is a much bigger download
   if (S.discovery && !covered(camBoxes.cctv, s, w, n, e)) {
