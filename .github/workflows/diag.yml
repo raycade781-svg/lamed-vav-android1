@@ -5,15 +5,16 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Browser access (CORS) from a github.io page
+      - name: Where can the camera list be reached?
         shell: bash
         run: |
-          O="Origin: https://raycade781-svg.github.io"
-          chk(){ echo "=== $1"; curl -s -m 60 -o /dev/null -D - -H "$O" "${@:2}" "$1" | grep -iE "^HTTP|access-control-allow-origin" ; }
-          chk https://cdn.deflock.me/regions/index.json
-          chk "https://cdn.deflock.me/regions/40/-100.json" -r 0-100
-          chk https://overpass-api.de/api/interpreter --data-urlencode 'data=[out:json];node(1);out;'
-          chk https://overpass.private.coffee/api/interpreter --data-urlencode 'data=[out:json];node(1);out;'
-          chk "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=Chicago"
-          chk "https://router.project-osrm.org/route/v1/driving/-87.65,41.88;-87.63,41.89?overview=false"
-          chk "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/10/380/262"
+          for u in https://raycade781-svg.github.io/lamed-vav-android1/cams/index.json \
+                   https://raw.githubusercontent.com/raycade781-svg/lamed-vav-android1/gh-pages/cams/index.json \
+                   https://cdn.jsdelivr.net/gh/raycade781-svg/lamed-vav-android1@gh-pages/cams/index.json; do
+            echo "=== $u"
+            curl -s -m 30 -o out -D hdr -H "Origin: https://raycade781-svg.github.io" -w "HTTP %{http_code} %{size_download}B %{time_total}s\n" "$u"
+            grep -i "access-control-allow-origin" hdr || echo "(no CORS header)"
+            head -c 160 out; echo
+          done
+          echo "=== region file via raw"
+          curl -s -m 60 -o /dev/null -w "HTTP %{http_code} %{size_download}B %{time_total}s\n" https://raw.githubusercontent.com/raycade781-svg/lamed-vav-android1/gh-pages/cams/40_-100.json
